@@ -274,15 +274,15 @@ flowchart TD
 |---|---:|---|
 | `src/main.ts` | 1 | 浏览器入口，导入并启动 `src/ui/app.ts` |
 | `index.html` | 26 | 页面骨架、PWA meta、manifest、图标与主题色 |
-| `package.json` | 21 | 版本 1.0.0、脚本、唯一运行时依赖 `three` |
+| `package.json` | 21 | 版本 1.1.0、脚本、唯一运行时依赖 `three` |
 | `tsconfig.json` | 14 | TypeScript 严格模式配置 |
 | `vite.config.ts` | 34 | `base: "./"`、three vendor 分包 |
-| `CHANGELOG.md` | 24 | v1.0.0 变更记录 |
+| `CHANGELOG.md` | 32 | v1.0.0 → v1.1.0 变更记录 |
 | `SPEC.md` | 431 | 需求规格与验收标准 |
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
 | `TRAE-提示词手册.md` | 497 | 协作提示词手册 |
-| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 22,270 行的源码统计） |
+| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 23,405 行的源码统计） |
 
 ### 5.2 学术事实层 `docs/`
 
@@ -357,22 +357,20 @@ flowchart TD
 | `src/game/quiz.ts` | 305 | 航前 / 航后科普认知题库与纯函数评估、独立存储解析 |
 | `src/game/quiz.test.ts` | 94 | 题库口径、评分与存储解析测试 |
 | `src/game/fullFlow.test.ts` | 143 | 全链路状态机回归 |
-| `src/game/quiz.ts` | 277 | 航前 / 航后 4 题科普认知对照题库、判分、增益计算与校验（零 DOM） |
-| `src/game/quiz.test.ts` | 84 | 科普测验题库一致性、认知增益与防篡改测试 |
 
 ### 5.5 交互编排与安全层 `src/ui/`
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/ui/app.ts` | 1191 | 唯一组合根：封面、推进、谜题、飞行、EVA、存档、设置、音效接线 |
-| `src/ui/titleScreen.ts` | 166 | 开场封面、继续/开始、科学口径抽屉 |
+| `src/ui/app.ts` | 1292 | 唯一组合根：封面、推进、谜题、飞行、EVA、存档、设置、音效接线 |
+| `src/ui/titleScreen.ts` | 198 | 开场封面、继续/开始、科学口径抽屉 |
 | `src/ui/player.ts` | 99 | 叙事行游标与深度切换 |
 | `src/ui/typewriter.ts` | 107 | 逐字播放、`onTick`、瞬时全文 |
 | `src/ui/puzzle1.ts` | 152 | 光谱定星交互 |
 | `src/ui/puzzle2.ts` | 117 | 引力弹弓交互 |
 | `src/ui/puzzle3.ts` | 349 | 时间膨胀下潜交互 |
 | `src/ui/puzzle4.ts` | 380 | 凌星与大气判读交互 |
-| `src/ui/ending.ts` | 221 | 结局面板与最终抉择 |
+| `src/ui/ending.ts` | 271 | 结局面板与最终抉择 |
 | `src/ui/resources.ts` | 133 | 燃料 / 时间 / 认知遥测 |
 | `src/ui/surfaceSurvey.ts` | 558 | EVA 站点面板、采样、轨道探针 |
 | `src/ui/storage.ts` | 268 | `sfs:v1` 单槽读写与严格校验 |
@@ -384,11 +382,8 @@ flowchart TD
 | `src/ui/storage.test.ts` | 210 | 存档损坏、越界、伪造 id、隐私模式测试 |
 | `src/ui/settings.test.ts` | 75 | 设置回落与存储异常测试 |
 | `src/ui/sanitize.test.ts` | 34 | 控制字符、零宽字符、代理对截断测试 |
-| `src/ui/quizModal.ts` | 274 | 航前 / 航后科普快测弹窗、逐题解析与双阶段增益对照条 |
-| `src/ui/missionReport.ts` | 458 | 结案任务报告与 1080×1920 离屏 Canvas 分享海报生成导出 |
-| `src/ui/missionReport.test.ts` | 56 | 结案报告遥测格式化、增益汇总与无伪造测试 |
-| `src/ui/codex.ts` | 366 | 天体与物理原理图鉴面板（全物理现算 + 一键 3D 实景联动） |
-| `src/ui/codex.test.ts` | 28 | 图鉴实时物理复算一致性与三层口径测试 |
+| `src/ui/codex.ts` | 411 | 天体与物理原理图鉴面板（全物理现算 + 一键 3D 实景联动） |
+| `src/ui/codex.test.ts` | 34 | 图鉴实时物理复算一致性与三层口径测试 |
 
 ### 5.6 感官引擎层 `src/scene3d/`
 
@@ -396,9 +391,8 @@ flowchart TD
 |---|---:|---|
 | `src/scene3d/index.ts` | 2696 | 场景控制器、WebGL 渲染循环、自阴影与后处理管线、2D 降级、上下文丢失续跑、低帧看门狗 |
 | `src/scene3d/cinemaPass.ts` | 138 | 单 Pass 电影光学后处理：变形拉丝、暗部颗粒、暗角与边缘色散 |
-| `src/scene3d/cockpit.ts` | 1164 | 倒角驾驶舱外廓、`PCFSoftShadowMap` 实时自阴影、动态天体光照与冷灰 PBR 内设 |
+| `src/scene3d/cockpit.ts` | 1164 | 倒角驾驶舱外廓、`PCFShadowMap` 实时自阴影、动态天体光照与冷灰 PBR 内设 |
 | `src/scene3d/environments.ts` | 1319 | 恒星、行星、气态巨星旋涡、候选行星云影、冰尘环、黑洞与彗星 |
-| `src/scene3d/cinemaPass.ts` | 138 | 单 Pass 电影光学后处理（变形镜头横向炫光、胶片颗粒、舷窗镀膜、暗角与重力色散） |
 | `src/scene3d/starfield.ts` | 561 | 程序化星野、亮星衍射星芒、2D 星空绘制 |
 | `src/scene3d/nebula.ts` | 139 | 程序化 fBM 星云穹顶 |
 | `src/scene3d/flight.ts` | 303 | 两段第一视角航行的纯逻辑、碰撞与油耗 |
@@ -421,7 +415,7 @@ flowchart TD
 
 | 文件 | 行数 / 字节 | 职责 |
 |---|---:|---|
-| `styles/tokens.css` | 2833 | 全站设计令牌、布局、谜题、EVA、设置与提示条样式 |
+| `styles/tokens.css` | 3332 | 全站设计令牌、布局、谜题、EVA、设置与提示条样式 |
 | `public/manifest.webmanifest` | 33 | 相对路径 PWA manifest |
 | `public/sw.js` | 79 | 预缓存、导航网络优先、静态资源缓存优先、旧缓存清理 |
 | `public/_headers` | 17 | CSP、安全响应头与静态缓存策略 |

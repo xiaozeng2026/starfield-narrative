@@ -13,7 +13,7 @@
 ### 核心体验
 - 三幕第一人称叙事与不可变状态机，包含四个物理推理节点与行星地表 EVA 探勘。
 - 纯函数天文物理层（`src/physics/`）、可复算事实卡（`docs/physics/FC-01~04`）与答辩用科学声明总表（`docs/physics/PHYSICS-CLAIMS.md`）。
-- Three.js 驾驶舱与深空/巨行星/黑洞/候选行星场景，含倒角船壳、`PCFSoftShadowMap` 实时自阴影、动态天体光照、单 Pass 电影光学后处理（`cinemaPass.ts`）及 WebGL2 失效热切 Canvas 2D 降级。
+- Three.js 驾驶舱与深空/巨行星/黑洞/候选行星场景，含倒角船壳、`PCFShadowMap` 实时自阴影、动态天体光照、单 Pass 电影光学后处理（`cinemaPass.ts`）及 WebGL2 失效热切 Canvas 2D 降级。
 - 开场封面、字体打字机与冷灰航电风格界面。
 
 ### 数据与可靠性
