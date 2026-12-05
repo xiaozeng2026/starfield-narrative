@@ -382,7 +382,7 @@ export function renderMissionPosterCanvas(summary: MissionReportSummary): HTMLCa
 
   ctx.fillStyle = "#5f728b";
   ctx.font = `500 20px ${fontMono}`;
-  ctx.fillText("星空科普剧情版 · STARFIELD NARRATIVE v1.1", 92, 1844);
+  ctx.fillText("星空科普剧情版 · STARFIELD NARRATIVE v1.1.0", 92, 1844);
 
   return canvas;
 }
@@ -460,9 +460,9 @@ export function createMissionReportModal(
 
   const open = (input: MissionReportInput): void => {
     openState = true;
-    const summary = buildMissionReportSummary(input);
-    const canvas = renderMissionPosterCanvas(summary);
     try {
+      const summary = buildMissionReportSummary(input);
+      const canvas = renderMissionPosterCanvas(summary);
       lastDataUrl = canvas.toDataURL("image/png");
       previewImg.src = lastDataUrl;
       lastFilename = `starfield-dossier-${input.endingId}-${summary.dateLabel}.png`;
@@ -470,6 +470,7 @@ export function createMissionReportModal(
       downloadBtn.disabled = false;
     } catch {
       lastDataUrl = "";
+      previewImg.removeAttribute("src");
       statusEl.textContent = "当前环境限制图片导出，请直接截屏留存。";
       downloadBtn.disabled = true;
     }

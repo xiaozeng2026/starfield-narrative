@@ -1,5 +1,5 @@
 /**
- * 《星空科普剧情版》PWA 离线缓存 Service Worker（v1.0.0）
+ * 《星空科普剧情版》PWA 离线缓存 Service Worker（v1.1.0）
  *
  * 策略：
  * - HTML 导航请求：网络优先，断网自动回落本地缓存，保证有网时第一时间拿新版、无网时秒开；
@@ -7,7 +7,7 @@
  * - 激活阶段自动清理旧版本缓存，杜绝磁盘膨胀与版本错配。
  */
 
-const CACHE_NAME = "starfield-narrative-v1.0.0";
+const CACHE_NAME = "starfield-narrative-v1.1.0";
 const SHELL_URLS = [
   "./",
   "./index.html",
