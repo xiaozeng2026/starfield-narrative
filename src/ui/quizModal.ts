@@ -9,6 +9,7 @@ import {
   type QuizPhase,
   type QuizRecord,
 } from "../game/quiz";
+import { createFocusTrap } from "./focusTrap";
 
 /**
  * 航前 / 航后科普快测模态框。
@@ -99,6 +100,7 @@ export function createQuizModal(options: QuizModalOptions): QuizModalHandle {
   dialog.append(header, body, footer);
   backdrop.append(dialog);
 
+  const focusTrap = createFocusTrap(dialog);
   let openState = false;
   let currentPhase: QuizPhase = "pre";
   let selected: number[] = QUIZ_QUESTIONS.map(() => -1);
@@ -264,13 +266,14 @@ export function createQuizModal(options: QuizModalOptions): QuizModalHandle {
 
     renderQuestions();
     backdrop.hidden = false;
-    closeBtn.focus();
+    focusTrap.activate(closeBtn);
   };
 
   const close = (): void => {
     if (!openState) return;
     openState = false;
     backdrop.hidden = true;
+    focusTrap.deactivate();
     options.onClose?.();
   };
 
@@ -315,6 +318,7 @@ export function createQuizModal(options: QuizModalOptions): QuizModalHandle {
     close,
     isOpen: () => openState,
     destroy: () => {
+      focusTrap.destroy();
       window.removeEventListener("keydown", onKeyDown);
       backdrop.remove();
     },

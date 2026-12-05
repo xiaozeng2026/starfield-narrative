@@ -5,6 +5,7 @@ import {
   QUALITY_TIERS,
   type QualityTier,
 } from "../scene3d/quality";
+import { createFocusTrap } from "./focusTrap";
 
 /**
  * 舰桥设置中心：统一管理画质档位、声景音量、字幕速率、减弱动效与本地存档工具。
@@ -270,6 +271,7 @@ export function createSettingsModal(options: SettingsModalOptions): SettingsModa
   dialog.append(header, body, dataGroup);
   backdrop.append(dialog);
 
+  const focusTrap = createFocusTrap(dialog);
   let opened = false;
 
   const sync = (): void => {
@@ -293,13 +295,14 @@ export function createSettingsModal(options: SettingsModalOptions): SettingsModa
     opened = true;
     sync();
     backdrop.hidden = false;
-    closeBtn.focus();
+    focusTrap.activate(closeBtn);
   };
 
   const close = (): void => {
     if (!opened) return;
     opened = false;
     backdrop.hidden = true;
+    focusTrap.deactivate();
     options.onClose();
   };
 
@@ -328,6 +331,7 @@ export function createSettingsModal(options: SettingsModalOptions): SettingsModa
     close,
     isOpen: () => opened,
     destroy: () => {
+      focusTrap.destroy();
       closeBtn.removeEventListener("click", close);
       backdrop.removeEventListener("click", onBackdropClick);
       window.removeEventListener("keydown", onKeyDown);

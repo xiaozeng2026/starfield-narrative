@@ -2,6 +2,7 @@ import { ENDINGS, type EndingId } from "../../content/endings";
 import { PUZZLE4_EVIDENCE_TOTAL } from "../config/balance";
 import { computeLearningGain, type LearningGainSummary, type QuizRecord } from "../game/quiz";
 import type { GameState } from "../game/types";
+import { createFocusTrap } from "./focusTrap";
 
 /**
  * 结案任务报告与 1080×1920 离屏 Canvas 分享海报生成器。
@@ -564,6 +565,7 @@ export function createMissionReportModal(
   card.append(header, previewWrap, actions);
   backdrop.append(card);
 
+  const focusTrap = createFocusTrap(card);
   let openState = false;
   let openSeq = 0;
   let lastDataUrl = "";
@@ -613,13 +615,14 @@ export function createMissionReportModal(
       downloadBtn.disabled = true;
     }
     backdrop.hidden = false;
-    closeBtn.focus();
+    focusTrap.activate(closeBtn);
   };
 
   const close = (): void => {
     if (!openState) return;
     openState = false;
     backdrop.hidden = true;
+    focusTrap.deactivate();
     options.onClose?.();
   };
 
@@ -675,6 +678,7 @@ export function createMissionReportModal(
     isOpen: () => openState,
     destroy: () => {
       openSeq += 1;
+      focusTrap.destroy();
       revokePreviewUrl();
       window.removeEventListener("keydown", onKeyDown);
       backdrop.remove();

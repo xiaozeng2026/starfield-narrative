@@ -9,7 +9,14 @@ import {
   MONTHS_PER_YEAR,
   OBSERVATION_LOCAL_MONTHS,
 } from "../config/balance";
-import { computeLearningGain, type QuizRecord } from "../game/quiz";
+import {
+  computeLearningGain,
+  createEmptyQuizRecord,
+  parseQuizRecord,
+  QUIZ_STORAGE_KEY,
+  type QuizPhase,
+  type QuizRecord,
+} from "../game/quiz";
 import { applyAction } from "../game/reducer";
 import { resolveEnding } from "../game/resolve";
 import { createInitialState } from "../game/state";
@@ -19,19 +26,19 @@ import { elapsedMonthsFar } from "../physics/timeDilation";
 import { createSoundEngine } from "../audio/soundEngine";
 import { mount as mountScene, type QualityTier, type SceneEnvironment, type SurfaceStationId } from "../scene3d/index";
 import { QUALITY_PRESETS } from "../scene3d/quality";
-import { createCodexModal } from "./codex";
+import type { CodexModalHandle } from "./codex";
 import {
   createEndingPanel,
   createFinalChoicePanel,
   type FinalChoiceValue,
 } from "./ending";
-import { createMissionReportModal } from "./missionReport";
+import type { MissionReportInput, MissionReportModalHandle } from "./missionReport";
 import { createPlayer, type NarrativeDepth, type PlayerChange } from "./player";
 import { createPuzzle1, type PuzzleResult } from "./puzzle1";
 import { createPuzzle2 } from "./puzzle2";
 import { createPuzzle3 } from "./puzzle3";
 import { createPuzzle4 } from "./puzzle4";
-import { createQuizModal, loadQuizRecord } from "./quizModal";
+import type { QuizModalHandle } from "./quizModal";
 import { renderResources } from "./resources";
 import { sanitizePlanetName } from "./sanitize";
 import {
@@ -107,6 +114,15 @@ function isTypingTarget(target: EventTarget | null): boolean {
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement
   );
+}
+
+function readInitialQuizRecord(): QuizRecord {
+  try {
+    if (typeof localStorage === "undefined") return createEmptyQuizRecord();
+    return parseQuizRecord(localStorage.getItem(QUIZ_STORAGE_KEY));
+  } catch {
+    return createEmptyQuizRecord();
+  }
 }
 
 function mountApp(root: HTMLElement, showTitle = true): () => void {
@@ -329,7 +345,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   let aiForecastUsed = savedRun?.aiForecastUsed ?? 0;
   let endingLayer: HTMLElement | null = null;
   let activeEndingId: EndingId | null = null;
-  let quizRecord: QuizRecord = loadQuizRecord();
+  let quizRecord: QuizRecord = readInitialQuizRecord();
   let lastCustomName: string | null = savedRun?.customPlanetName ?? null;
   let planetArchiveLabel = DEFAULT_PLANET_LABEL;
   let chosenPlanetId: string | null = savedRun?.chosenPlanetId ?? null;
@@ -423,11 +439,11 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         postQuizDone: quizRecord.post !== null,
         onOpenPostQuiz: () => {
           sound.playClick();
-          quizModal.open("post");
+          void openQuizModal("post");
         },
         onOpenPoster: () => {
           sound.playClick();
-          reportModal.open({
+          void openReportModal({
             endingId,
             state,
             planetArchiveLabel,
@@ -437,7 +453,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         },
         onOpenCodex: () => {
           sound.playClick();
-          codexModal.open();
+          void openCodexModal();
         },
       }),
     );
@@ -836,52 +852,120 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     },
   });
 
-  const quizModal = createQuizModal({
-    getRecord: () => quizRecord,
-    onComplete: (nextRecord, phase) => {
-      quizRecord = nextRecord;
-      sound.playSolved();
-      if (phase === "pre" && title !== null) {
-        title.setPreQuizLabel(preQuizButtonLabel());
-      }
-      if (activeEndingId !== null) {
-        renderEndingPanelFor(activeEndingId);
-      }
-    },
-    onClickSound: () => sound.playClick(),
-    onClose: () => sound.playClick(),
-  });
+  let disposed = false;
+  let quizModal: QuizModalHandle | null = null;
+  let quizModalPromise: Promise<QuizModalHandle> | null = null;
+  let reportModal: MissionReportModalHandle | null = null;
+  let reportModalPromise: Promise<MissionReportModalHandle> | null = null;
+  let codexModal: CodexModalHandle | null = null;
+  let codexModalPromise: Promise<CodexModalHandle> | null = null;
 
-  const reportModal = createMissionReportModal({
-    onClickSound: () => sound.playClick(),
-    onClose: () => sound.playClick(),
-  });
+  const ensureQuizModal = (): Promise<QuizModalHandle> => {
+    if (quizModal !== null) return Promise.resolve(quizModal);
+    if (quizModalPromise === null) {
+      quizModalPromise = import("./quizModal").then(({ createQuizModal }) => {
+        const handle = createQuizModal({
+          getRecord: () => quizRecord,
+          onComplete: (nextRecord, phase) => {
+            quizRecord = nextRecord;
+            sound.playSolved();
+            if (phase === "pre" && title !== null) {
+              title.setPreQuizLabel(preQuizButtonLabel());
+            }
+            if (activeEndingId !== null) {
+              renderEndingPanelFor(activeEndingId);
+            }
+          },
+          onClickSound: () => sound.playClick(),
+          onClose: () => sound.playClick(),
+        });
+        if (disposed) {
+          handle.destroy();
+          return handle;
+        }
+        quizModal = handle;
+        root.append(handle.el);
+        return handle;
+      });
+    }
+    return quizModalPromise;
+  };
 
-  const codexModal = createCodexModal({
-    canPreviewScene: () => !flying && !surveyActive,
-    onPreviewEnvironment: (env) => {
-      scene.setEnvironment(env);
-      sound.setAtmosphere(env);
-    },
-    onRestoreEnvironment: () => {
-      const targetEnv = titleOpen ? "starfield" : (currentEnvironment ?? "starfield");
-      scene.setEnvironment(targetEnv);
-      sound.setAtmosphere(targetEnv);
-    },
-    onClickSound: () => sound.playClick(),
-    onClose: () => {
-      sound.playClick();
-      codexTopButton.blur();
-    },
-  });
+  const ensureReportModal = (): Promise<MissionReportModalHandle> => {
+    if (reportModal !== null) return Promise.resolve(reportModal);
+    if (reportModalPromise === null) {
+      reportModalPromise = import("./missionReport").then(({ createMissionReportModal }) => {
+        const handle = createMissionReportModal({
+          onClickSound: () => sound.playClick(),
+          onClose: () => sound.playClick(),
+        });
+        if (disposed) {
+          handle.destroy();
+          return handle;
+        }
+        reportModal = handle;
+        root.append(handle.el);
+        return handle;
+      });
+    }
+    return reportModalPromise;
+  };
+
+  const ensureCodexModal = (): Promise<CodexModalHandle> => {
+    if (codexModal !== null) return Promise.resolve(codexModal);
+    if (codexModalPromise === null) {
+      codexModalPromise = import("./codex").then(({ createCodexModal }) => {
+        const handle = createCodexModal({
+          canPreviewScene: () => !flying && !surveyActive,
+          onPreviewEnvironment: (env) => {
+            scene.setEnvironment(env);
+            sound.setAtmosphere(env);
+          },
+          onRestoreEnvironment: () => {
+            const targetEnv = titleOpen ? "starfield" : (currentEnvironment ?? "starfield");
+            scene.setEnvironment(targetEnv);
+            sound.setAtmosphere(targetEnv);
+          },
+          onClickSound: () => sound.playClick(),
+          onClose: () => {
+            sound.playClick();
+            codexTopButton.blur();
+          },
+        });
+        if (disposed) {
+          handle.destroy();
+          return handle;
+        }
+        codexModal = handle;
+        root.append(handle.el);
+        return handle;
+      });
+    }
+    return codexModalPromise;
+  };
+
+  const openQuizModal = (phase: QuizPhase): Promise<void> =>
+    ensureQuizModal().then((handle) => {
+      if (!disposed) handle.open(phase);
+    });
+
+  const openReportModal = (input: MissionReportInput): Promise<void> =>
+    ensureReportModal().then((handle) => {
+      if (!disposed) handle.open(input);
+    });
+
+  const openCodexModal = (): Promise<void> =>
+    ensureCodexModal().then((handle) => {
+      if (!disposed) handle.open();
+    });
 
   const isAnyModalOpen = (): boolean =>
     settingsModal.isOpen() ||
-    quizModal.isOpen() ||
-    reportModal.isOpen() ||
-    codexModal.isOpen();
+    (quizModal?.isOpen() ?? false) ||
+    (reportModal?.isOpen() ?? false) ||
+    (codexModal?.isOpen() ?? false);
 
-  root.append(settingsModal.el, quizModal.el, reportModal.el, codexModal.el);
+  root.append(settingsModal.el);
   // 首次应用持久化设置不算玩家手动切档，保留低帧率看门狗。
   applySettings(appSettings, false);
 
@@ -889,7 +973,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     event.stopPropagation();
     sound.playClick();
     codexTopButton.blur();
-    codexModal.open();
+    void openCodexModal();
   });
 
   settingsButton.addEventListener("click", (event) => {
@@ -1026,11 +1110,11 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       preQuizLabel: preQuizButtonLabel(),
       onOpenPreQuiz: () => {
         sound.playClick();
-        quizModal.open("pre");
+        void openQuizModal("pre");
       },
       onOpenCodex: () => {
         sound.playClick();
-        codexModal.open();
+        void openCodexModal();
       },
       onStart: () => {
         if (savedRun === null) {
@@ -1168,12 +1252,13 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     boostButton.removeEventListener("pointerup", onBoostUp);
     boostButton.removeEventListener("pointercancel", onBoostUp);
     boostButton.removeEventListener("pointerleave", onBoostUp);
+    disposed = true;
     typewriter.destroy();
     dismissQualityToast();
     settingsModal.destroy();
-    quizModal.destroy();
-    reportModal.destroy();
-    codexModal.destroy();
+    quizModal?.destroy();
+    reportModal?.destroy();
+    codexModal?.destroy();
     sound.destroy();
     unsubscribeResources();
     if (title !== null) {

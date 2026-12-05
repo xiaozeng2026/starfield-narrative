@@ -12,6 +12,7 @@ import { elapsedMonthsFar } from "../physics/timeDilation";
 import { transitDepth, transitProbability } from "../physics/transit";
 import { wienPeakM } from "../physics/wien";
 import type { SceneEnvironment } from "../scene3d/index";
+import { createFocusTrap } from "./focusTrap";
 
 /**
  * 天体与物理原理交互图鉴面板。
@@ -42,8 +43,11 @@ export interface CodexEntry {
 
 /** 由纯物理函数实时现算 4 张天体图鉴数据，供 UI 渲染与单测校验。 */
 export function buildCodexEntries(): readonly CodexEntry[] {
-  // 1. ARC-219 宿主恒星（FC-01）
-  const arc219 = STARS[1]!;
+  // 1. ARC-219 宿主恒星（FC-01），按稳定 id 查找避免数组重排静默错位
+  const arc219 = STARS.find((star) => star.id === "star-b");
+  if (arc219 === undefined) {
+    throw new Error("codex 缺少必需的宿主恒星 fixture: star-b");
+  }
   const wienNm = wienPeakM(arc219.temperatureK) * 1e9;
   const lumRatio = luminosityOverSun(arc219.radiusOverSun, arc219.temperatureK);
   const hz = habitableZoneAu(lumRatio);
@@ -62,8 +66,11 @@ export function buildCodexEntries(): readonly CodexEntry[] {
   const stellarRsM = schwarzschildRadiusM(stellarBhMassKg);
   const tidalStellar = tidalAccelerationMps2(stellarBhMassKg, 1.2 * stellarRsM, 2);
 
-  // 4. 候选行星 ARC-219 d（FC-04）
-  const targetPlanet = PLANETS[2]!;
+  // 4. 候选行星 ARC-219 d（FC-04），按稳定 id 查找
+  const targetPlanet = PLANETS.find((planet) => planet.id === "planet-c");
+  if (targetPlanet === undefined) {
+    throw new Error("codex 缺少必需的候选行星 fixture: planet-c");
+  }
   const depthPct = transitDepth(targetPlanet.planetRadiusM, R_SUN_M) * 100;
   const semiMajorAu = targetPlanet.periodYears ** (2 / 3);
   const probPct = transitProbability(R_SUN_M, semiMajorAu) * 100;
@@ -257,6 +264,7 @@ export function createCodexModal(options: CodexModalOptions): CodexModalHandle {
   card.append(header, tabs, detail);
   backdrop.append(card);
 
+  const focusTrap = createFocusTrap(card);
   let openState = false;
   let activeId: CodexEntryId = "star";
   let previewed = false;
@@ -362,13 +370,14 @@ export function createCodexModal(options: CodexModalOptions): CodexModalHandle {
     previewed = false;
     renderDetail();
     backdrop.hidden = false;
-    closeBtn.focus();
+    focusTrap.activate(closeBtn);
   };
 
   const close = (): void => {
     if (!openState) return;
     openState = false;
     backdrop.hidden = true;
+    focusTrap.deactivate();
     if (previewed) {
       previewed = false;
       options.onRestoreEnvironment();
@@ -404,6 +413,7 @@ export function createCodexModal(options: CodexModalOptions): CodexModalHandle {
     close,
     isOpen: () => openState,
     destroy: () => {
+      focusTrap.destroy();
       window.removeEventListener("keydown", onKeyDown);
       backdrop.remove();
     },
