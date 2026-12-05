@@ -278,6 +278,7 @@ flowchart TD
 | `tsconfig.json` | 14 | TypeScript 严格模式配置 |
 | `vite.config.ts` | 34 | `base: "./"`、three vendor 分包 |
 | `CHANGELOG.md` | 32 | v1.0.0 → v1.1.0 变更记录 |
+| `README.md` | 112 | 评委入口文档：价值锚点、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
 | `SPEC.md` | 431 | 需求规格与验收标准 |
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
@@ -296,6 +297,7 @@ flowchart TD
 | `docs/physics/FC-03-时间膨胀.md` | 146 | 史瓦西半径、时间膨胀、潮汐事实卡 |
 | `docs/physics/FC-04-凌星法与大气光谱.md` | 157 | 凌星深度、开普勒定律、表面重力与生命信号事实卡 |
 | `docs/排期.md` | 67 | 项目阶段排期 |
+| `docs/DEFENSE-CARD.md` | 81 | 一页式科学边界答辩卡、90–120 秒一镜到底演示脚本、高频追问应答与赛前真机终核清单 |
 | `docs/superpowers/specs/2026-12-02-first-person-cockpit-design.md` | 149 | 第一人称驾驶舱设计说明 |
 
 ### 5.3 纯物理层 `src/physics/`
