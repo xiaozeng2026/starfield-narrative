@@ -15,7 +15,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：业务主入口在预算门禁中实测 75.82 kB gzip，主样式 7.87 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗按需动态分包后，业务主入口在预算门禁中实测 70.31 kB gzip，主样式 7.87 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -29,7 +29,7 @@ UI 层是唯一的组合根：它可以直接调用物理、状态机、场景�
 这样做的直接收益：
 
 - 可以在 Node / Vitest 中直接跑纯函数测试，不需要浏览器、WebGL 或 DOM 桩。
-- 物理复算与叙事分支可以脱离渲染独立验证；当前 30 个测试文件、176 项测试全部在 Node 环境通过。
+- 物理复算与叙事分支可以脱离渲染独立验证；当前 31 个测试文件、181 项测试全部在 Node 环境通过。
 - 3D 场景或 Canvas 2D 降级只消费状态，不参与“事实计算”，避免渲染层反过来改写科学结论。
 
 `src/physics/` 内部只依赖自己的常数文件；`src/game/` 依赖 `src/config/`、`src/physics/` 与自身类型；`src/ui/` 才把它们组合起来。
@@ -362,7 +362,7 @@ flowchart TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/ui/app.ts` | 1292 | 唯一组合根：封面、推进、谜题、飞行、EVA、存档、设置、音效接线 |
+| `src/ui/app.ts` | 1427 | 唯一组合根：封面、推进、谜题、飞行、EVA、存档、设置、音效与动态弹窗懒加载接线 |
 | `src/ui/titleScreen.ts` | 198 | 开场封面、继续/开始、科学口径抽屉 |
 | `src/ui/player.ts` | 99 | 叙事行游标与深度切换 |
 | `src/ui/typewriter.ts` | 107 | 逐字播放、`onTick`、瞬时全文 |
@@ -374,15 +374,17 @@ flowchart TD
 | `src/ui/resources.ts` | 133 | 燃料 / 时间 / 认知遥测 |
 | `src/ui/surfaceSurvey.ts` | 558 | EVA 站点面板、采样、轨道探针 |
 | `src/ui/storage.ts` | 268 | `sfs:v1` 单槽读写与严格校验 |
-| `src/ui/settings.ts` | 337 | `sfs:settings:v1`、设置弹窗、导出与重开 |
-| `src/ui/quizModal.ts` | 322 | 航前 / 航后科普快测模态框与 Space 隔离 |
-| `src/ui/missionReport.ts` | 532 | 结案任务报告与 1080×1920 Canvas 分享海报 |
-| `src/ui/missionReport.test.ts` | 62 | 任务报告数值与海报生成测试 |
+| `src/ui/settings.ts` | 341 | `sfs:settings:v1`、设置弹窗（含焦点陷阱）、导出与重开 |
+| `src/ui/focusTrap.ts` | 92 | 模态框无障碍焦点陷阱（Tab 循环锁定与关闭归还焦点） |
+| `src/ui/focusTrap.test.ts` | 26 | 焦点陷阱端点循环与越界拉回单元测试 |
+| `src/ui/quizModal.ts` | 326 | 航前 / 航后科普快测模态框（按需分包、焦点陷阱与 Space 隔离） |
+| `src/ui/missionReport.ts` | 687 | 结案任务报告、1080×1920 离屏海报与移动端 Web Share/Blob 导出（按需分包） |
+| `src/ui/missionReport.test.ts` | 105 | 任务报告数值、Web Share 优先与 Blob 下载降级测试 |
 | `src/ui/sanitize.ts` | 27 | 行星命名清洗 |
 | `src/ui/storage.test.ts` | 210 | 存档损坏、越界、伪造 id、隐私模式测试 |
 | `src/ui/settings.test.ts` | 75 | 设置回落与存储异常测试 |
 | `src/ui/sanitize.test.ts` | 34 | 控制字符、零宽字符、代理对截断测试 |
-| `src/ui/codex.ts` | 411 | 天体与物理原理图鉴面板（全物理现算 + 一键 3D 实景联动） |
+| `src/ui/codex.ts` | 421 | 天体与物理原理图鉴面板（按需分包、按 ID 查 fixture + 3D 实景联动） |
 | `src/ui/codex.test.ts` | 34 | 图鉴实时物理复算一致性与三层口径测试 |
 
 ### 5.6 感官引擎层 `src/scene3d/`
@@ -417,7 +419,7 @@ flowchart TD
 |---|---:|---|
 | `styles/tokens.css` | 3332 | 全站设计令牌、布局、谜题、EVA、设置与提示条样式 |
 | `public/manifest.webmanifest` | 33 | 相对路径 PWA manifest |
-| `public/sw.js` | 79 | 预缓存、导航网络优先、静态资源缓存优先、旧缓存清理 |
+| `public/sw.js` | 98 | 绕过 sw.js 自身缓存、导航与 manifest 网络优先、静态资源缓存优先、旧缓存清理 |
 | `public/_headers` | 17 | CSP、安全响应头与静态缓存策略 |
 | `public/icons/icon.svg` | 46 | 冷白光子环矢量图标 |
 | `public/icons/icon-192.png` | 14,036 B | 192×192 图标 |
@@ -433,12 +435,12 @@ flowchart TD
 
 | 指标 | 实测值 | 来源 |
 |---|---:|---|
-| 测试文件 | 30 | `npm run verify` |
-| 测试项 | 176 | `npm run verify` |
-| 业务主包 gzip | 75.82 kB | `check-budget.mjs`（Node zlib） |
+| 测试文件 | 31 | `npm run verify` |
+| 测试项 | 181 | `npm run verify` |
+| 业务主包 gzip | 70.31 kB | `check-budget.mjs`（Node zlib；非首屏三弹窗按需拆包） |
 | 主样式 gzip | 7.87 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
-| 构建体积（Vite 报告） | app 225.62 kB / gzip 77.91 kB；CSS 42.30 kB / gzip 8.09 kB | `npm run build` |
+| 构建体积（Vite 报告） | app 208.63 kB / gzip 72.27 kB；CSS 42.30 kB / gzip 8.09 kB；按需分包 quizModal 1.96 / codex 4.15 / missionReport 4.76 kB gzip | `npm run build` |
 | 预算上限 | 业务 80 kB、样式 15 kB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 
