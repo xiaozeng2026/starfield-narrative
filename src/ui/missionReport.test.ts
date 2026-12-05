@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createEmptyQuizRecord, createQuizAttempt, withQuizAttempt } from "../game/quiz";
 import { createInitialState } from "../game/state";
-import { buildMissionReportSummary, POSTER_HEIGHT, POSTER_WIDTH } from "./missionReport";
+import {
+  buildMissionReportSummary,
+  exportPosterPng,
+  POSTER_HEIGHT,
+  POSTER_WIDTH,
+} from "./missionReport";
 
 describe("missionReport 结案报告摘要纯逻辑", () => {
   it("海报画幅固定为 1080×1920 且正确格式化遥测、下潜与测验增益", () => {
@@ -58,5 +63,43 @@ describe("missionReport 结案报告摘要纯逻辑", () => {
     expect(summary.diveSummary).toContain("未执行");
     expect(summary.learningGain.preScore).toBeNull();
     expect(summary.learningGain.postScore).toBeNull();
+  });
+
+  it("exportPosterPng 在支持文件分享的移动端优先调用 Web Share，取消时返回 cancelled", async () => {
+    const blob = new Blob(["png"], { type: "image/png" });
+    const shareOk = vi.fn().mockResolvedValue(undefined);
+    const outcomeOk = await exportPosterPng({
+      blob,
+      dataUrl: "data:image/png;base64,AA==",
+      filename: "poster.png",
+      nav: { canShare: () => true, share: shareOk },
+    });
+    expect(outcomeOk).toBe("shared");
+    expect(shareOk).toHaveBeenCalledTimes(1);
+
+    const abortErr = Object.assign(new Error("cancelled"), { name: "AbortError" });
+    const outcomeCancel = await exportPosterPng({
+      blob,
+      dataUrl: "data:image/png;base64,AA==",
+      filename: "poster.png",
+      nav: { canShare: () => true, share: vi.fn().mockRejectedValue(abortErr) },
+    });
+    expect(outcomeCancel).toBe("cancelled");
+  });
+
+  it("exportPosterPng 在不支持分享时优先使用 Blob ObjectURL 触发下载", async () => {
+    const blob = new Blob(["png"], { type: "image/png" });
+    const triggerDownload = vi.fn();
+    const outcome = await exportPosterPng({
+      blob,
+      dataUrl: "data:image/png;base64,AA==",
+      filename: "poster.png",
+      nav: { canShare: () => false },
+      createObjectUrl: () => "blob:mock-poster",
+      revokeObjectUrl: vi.fn(),
+      triggerDownload,
+    });
+    expect(outcome).toBe("downloaded");
+    expect(triggerDownload).toHaveBeenCalledWith("blob:mock-poster", "poster.png");
   });
 });

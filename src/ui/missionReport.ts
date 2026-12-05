@@ -387,6 +387,116 @@ export function renderMissionPosterCanvas(summary: MissionReportSummary): HTMLCa
   return canvas;
 }
 
+export interface PosterShareNavigator {
+  readonly share?: (data: { files?: File[]; title?: string }) => Promise<void>;
+  readonly canShare?: (data: { files?: File[] }) => boolean;
+}
+
+export type PosterExportOutcome = "shared" | "cancelled" | "downloaded" | "fallback";
+
+function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  if (typeof canvas.toBlob !== "function") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((blob) => resolve(blob), "image/png");
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
+/**
+ * 移动端优先的 PNG 海报导出调度：
+ * 1) 支持 Web Share Level 2 文件分享（iOS Safari / Android Chrome / PWA）→ 调起系统存相册/分享面板；
+ * 2) 回落到 Blob ObjectURL（或 DataURL）触发浏览器下载；
+ * 3) 全部受限时返回 fallback，引导用户长按预览图保存。
+ */
+export async function exportPosterPng(params: {
+  readonly blob: Blob | null;
+  readonly dataUrl: string;
+  readonly filename: string;
+  readonly nav?: PosterShareNavigator;
+  readonly triggerDownload?: (href: string, filename: string) => void;
+  readonly createObjectUrl?: (blob: Blob) => string;
+  readonly revokeObjectUrl?: (url: string) => void;
+}): Promise<PosterExportOutcome> {
+  const nav = params.nav ?? (typeof navigator !== "undefined" ? (navigator as PosterShareNavigator) : undefined);
+
+  if (
+    params.blob !== null &&
+    typeof File !== "undefined" &&
+    nav?.share !== undefined &&
+    nav.canShare !== undefined
+  ) {
+    try {
+      const file = new File([params.blob], params.filename, { type: "image/png" });
+      if (nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title: "星空科普剧情版 · 结案任务档案" });
+        return "shared";
+      }
+    } catch (error) {
+      if (isAbortError(error)) return "cancelled";
+      // 系统分享失败时继续回落至浏览器下载
+    }
+  }
+
+  const downloadFn =
+    params.triggerDownload ??
+    ((href: string, filename: string): void => {
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = filename;
+      link.rel = "noopener";
+      document.body.append(link);
+      link.click();
+      link.remove();
+    });
+
+  const createUrl =
+    params.createObjectUrl ??
+    (typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+      ? (b: Blob) => URL.createObjectURL(b)
+      : undefined);
+  const revokeUrl =
+    params.revokeObjectUrl ??
+    (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function"
+      ? (u: string) => URL.revokeObjectURL(u)
+      : undefined);
+
+  if (params.blob !== null && createUrl !== undefined) {
+    try {
+      const objectUrl = createUrl(params.blob);
+      downloadFn(objectUrl, params.filename);
+      if (revokeUrl !== undefined) {
+        globalThis.setTimeout(() => revokeUrl(objectUrl), 60_000);
+      }
+      return "downloaded";
+    } catch {
+      // 回落到 DataURL
+    }
+  }
+
+  if (params.dataUrl.length > 0) {
+    try {
+      downloadFn(params.dataUrl, params.filename);
+      return "downloaded";
+    } catch {
+      return "fallback";
+    }
+  }
+
+  return "fallback";
+}
+
 export interface MissionReportModalOptions {
   readonly onClickSound?: () => void;
   readonly onClose?: () => void;
@@ -422,7 +532,7 @@ export function createMissionReportModal(
   titleEl.textContent = "结案任务档案海报";
   const subEl = document.createElement("p");
   subEl.className = "modal-subtitle";
-  subEl.textContent = "1080×1920 高清本地离屏渲染，可直接下载保存或移动端长按存图。";
+  subEl.textContent = "1080×1920 高清本地离屏渲染，移动端支持系统分享存相册或长按预览图保存。";
   titleWrap.append(titleEl, subEl);
 
   const closeBtn = document.createElement("button");
@@ -445,7 +555,7 @@ export function createMissionReportModal(
   const downloadBtn = document.createElement("button");
   downloadBtn.type = "button";
   downloadBtn.className = "title-primary";
-  downloadBtn.textContent = "下载高清 PNG（1080×1920）";
+  downloadBtn.textContent = "保存 / 下载高清 PNG";
 
   const statusEl = document.createElement("span");
   statusEl.className = "report-status";
@@ -455,21 +565,49 @@ export function createMissionReportModal(
   backdrop.append(card);
 
   let openState = false;
+  let openSeq = 0;
   let lastDataUrl = "";
+  let lastBlob: Blob | null = null;
   let lastFilename = "starfield-mission-report.png";
+  let previewObjectUrl: string | null = null;
+
+  const revokePreviewUrl = (): void => {
+    if (previewObjectUrl !== null && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = null;
+    }
+  };
 
   const open = (input: MissionReportInput): void => {
     openState = true;
+    openSeq += 1;
+    const seq = openSeq;
+    lastBlob = null;
+    revokePreviewUrl();
+
     try {
       const summary = buildMissionReportSummary(input);
       const canvas = renderMissionPosterCanvas(summary);
       lastDataUrl = canvas.toDataURL("image/png");
       previewImg.src = lastDataUrl;
       lastFilename = `starfield-dossier-${input.endingId}-${summary.dateLabel}.png`;
-      statusEl.textContent = "海报已生成，支持下载或长按保存。";
+      statusEl.textContent = "海报已生成，点击按钮保存，或直接长按海报存入相册。";
       downloadBtn.disabled = false;
+
+      // 后台生成轻内存 PNG Blob，供移动端 Web Share 存相册与 Blob 下载使用
+      void canvasToPngBlob(canvas).then((blob) => {
+        if (seq !== openSeq || blob === null) return;
+        lastBlob = blob;
+        if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+          const url = URL.createObjectURL(blob);
+          revokePreviewUrl();
+          previewObjectUrl = url;
+          previewImg.src = url;
+        }
+      });
     } catch {
       lastDataUrl = "";
+      lastBlob = null;
       previewImg.removeAttribute("src");
       statusEl.textContent = "当前环境限制图片导出，请直接截屏留存。";
       downloadBtn.disabled = true;
@@ -487,15 +625,25 @@ export function createMissionReportModal(
 
   downloadBtn.addEventListener("click", (event) => {
     event.stopPropagation();
-    if (lastDataUrl.length === 0) return;
+    if (lastDataUrl.length === 0 && lastBlob === null) return;
     options.onClickSound?.();
-    const link = document.createElement("a");
-    link.href = lastDataUrl;
-    link.download = lastFilename;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    statusEl.textContent = `已触发下载：${lastFilename}`;
+    downloadBtn.disabled = true;
+    void exportPosterPng({
+      blob: lastBlob,
+      dataUrl: lastDataUrl,
+      filename: lastFilename,
+    }).then((outcome) => {
+      downloadBtn.disabled = false;
+      if (outcome === "shared") {
+        statusEl.textContent = "已调起系统分享 / 存储面板。";
+      } else if (outcome === "cancelled") {
+        statusEl.textContent = "已取消分享，也可以直接长按上方海报保存到相册。";
+      } else if (outcome === "downloaded") {
+        statusEl.textContent = `已触发保存：${lastFilename}（若移动端未弹出，请长按海报图片保存）`;
+      } else {
+        statusEl.textContent = "当前浏览器不支持直接下载，请长按上方海报图片保存到相册。";
+      }
+    });
   });
 
   closeBtn.addEventListener("click", (event) => {
@@ -526,6 +674,8 @@ export function createMissionReportModal(
     close,
     isOpen: () => openState,
     destroy: () => {
+      openSeq += 1;
+      revokePreviewUrl();
       window.removeEventListener("keydown", onKeyDown);
       backdrop.remove();
     },

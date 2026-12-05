@@ -1263,7 +1263,40 @@ export function mount(root: HTMLElement): () => void {
 const root = document.querySelector<HTMLElement>("#app");
 if (root !== null) mount(root);
 
-// 生产构建环境下注册 PWA Service Worker，支持断网秒开与桌面/手机主屏安装
+const SW_UPDATE_TOAST_ID = "sw-update-toast";
+
+/** 检测到新版 Service Worker 接管时，提示用户自主刷新（绝不强刷打断航程）。 */
+function showSwUpdateToast(): void {
+  if (document.getElementById(SW_UPDATE_TOAST_ID) !== null) return;
+  const toast = document.createElement("div");
+  toast.id = SW_UPDATE_TOAST_ID;
+  toast.className = "quality-toast";
+  toast.setAttribute("role", "status");
+
+  const text = document.createElement("span");
+  text.textContent = "已同步新版本，刷新页面即可启用（当前进度已保留）";
+
+  const reloadBtn = document.createElement("button");
+  reloadBtn.type = "button";
+  reloadBtn.className = "quality-toast-btn";
+  reloadBtn.textContent = "立即刷新";
+  reloadBtn.addEventListener("click", () => {
+    window.location.reload();
+  });
+
+  const dismissBtn = document.createElement("button");
+  dismissBtn.type = "button";
+  dismissBtn.className = "quality-toast-btn";
+  dismissBtn.textContent = "稍后";
+  dismissBtn.addEventListener("click", () => {
+    toast.remove();
+  });
+
+  toast.append(text, reloadBtn, dismissBtn);
+  document.body.append(toast);
+}
+
+// 生产构建环境下注册 PWA Service Worker，支持断网秒开、无缓存探测更新与主屏安装
 if (
   typeof window !== "undefined" &&
   typeof document !== "undefined" &&
@@ -1277,9 +1310,26 @@ if (
     );
     if (!isProdBuild) return;
     try {
-      void navigator.serviceWorker.register("./sw.js").catch(() => {
-        // 受限容器不支持 SW 时静默降级
-      });
+      // 仅在原本已由旧版 SW 接管时监听升级，避免首次安装误弹刷新提示
+      const hadController = navigator.serviceWorker.controller !== null;
+      if (hadController) {
+        let notified = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (notified) return;
+          notified = true;
+          showSwUpdateToast();
+        });
+      }
+      void navigator.serviceWorker
+        .register("./sw.js", { updateViaCache: "none" })
+        .then((registration) => {
+          void registration.update().catch(() => {
+            // 离线状态下 update 失败属于正常情况，静默忽略
+          });
+        })
+        .catch(() => {
+          // 受限容器不支持 SW 时静默降级
+        });
     } catch {
       // 同步抛错（部分 WebView / 隐私策略）同样静默降级
     }
