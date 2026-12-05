@@ -1,0 +1,21 @@
+{
+  "name": "starfield-narrative",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "test": "vitest run",
+    "check:budget": "node scripts/check-budget.mjs",
+    "verify": "npm test && npm run build && npm run check:budget"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}

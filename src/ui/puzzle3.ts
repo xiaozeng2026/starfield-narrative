@@ -1,0 +1,349 @@
+import {
+  DIVE_TIERS,
+  MONTHS_PER_YEAR,
+  OBSERVATION_LOCAL_MONTHS,
+  type DiveTier,
+} from "../config/balance";
+import { applyAction } from "../game/reducer";
+import type { GameEvent, GameState } from "../game/types";
+import { elapsedMonthsFar } from "../physics/timeDilation";
+
+export type PuzzleResult = { state: GameState; events: GameEvent[] };
+
+export type Puzzle3Options = {
+  getState: () => GameState;
+  onResult: (result: PuzzleResult) => void;
+  canUseAiForecast?: () => boolean;
+  onAiForecastUsed?: () => void;
+  /** 玩家看完复述后主动收起操作台。 */
+  onContinue?: () => void;
+  /** 点选档位时实时通知外部推进黑洞视角。 */
+  onPreviewTier?: (rOverRs: number) => void;
+};
+
+type TierView = {
+  readonly index: number;
+  readonly tier: DiveTier;
+  /** 远处流逝月数，由 elapsedMonthsFar 现算 */
+  readonly monthsFar: number;
+  /** 远处流逝年数 = 月数 / 12 */
+  readonly yearsFar: number;
+};
+
+function formatRadius(rOverRs: number): string {
+  return Number.isInteger(rOverRs) ? String(rOverRs) : rOverRs.toFixed(1);
+}
+
+function formatSigned(value: number, digits: number): string {
+  const magnitude = Math.abs(value).toFixed(digits);
+  return value < 0 ? `−${magnitude}` : `+${magnitude}`;
+}
+
+function findEvent<T extends GameEvent["type"]>(
+  events: readonly GameEvent[],
+  type: T,
+): Extract<GameEvent, { type: T }> | undefined {
+  return events.find((event): event is Extract<GameEvent, { type: T }> => event.type === type);
+}
+
+/**
+ * 谜题 3：下潜深度。
+ * 四档的时间代价全部由 elapsedMonthsFar 现算，UI 不写死任何年数。
+ * 「导航 AI 推演」只读档位数据做静态展示，不改游戏状态、不产生分支。
+ */
+export function createPuzzle3(options: Puzzle3Options): HTMLElement {
+  const panel = document.createElement("div");
+  panel.className = "puzzle";
+
+  const tierViews: readonly TierView[] = DIVE_TIERS.map((tier, index) => {
+    const monthsFar = elapsedMonthsFar(OBSERVATION_LOCAL_MONTHS, tier.rOverRs);
+    return { index, tier, monthsFar, yearsFar: monthsFar / MONTHS_PER_YEAR };
+  });
+
+  // 物理前提与边界：史瓦西解、悬停静止观者、固定本地观测时长
+  const premise = document.createElement("div");
+  premise.className = "dive-premise";
+
+  const premiseLine = document.createElement("p");
+  premiseLine.className = "dive-premise-line";
+  const premiseLabel = document.createElement("span");
+  premiseLabel.className = "dive-premise-label";
+  premiseLabel.textContent = "物理前提";
+  premiseLine.append(
+    premiseLabel,
+    document.createTextNode(
+      `10⁸ M☉ 超大质量史瓦西黑洞；飞船悬停静止，不做轨道运动；本地观测固定 ${OBSERVATION_LOCAL_MONTHS} 个月。`,
+    ),
+  );
+
+  const premiseMass = document.createElement("p");
+  premiseMass.className = "dive-premise-line";
+  premiseMass.textContent =
+    "时间膨胀比例 Δt远 / Δt近 = 1 / √(1 − r_s/r) 只取决于 r/r_s，与黑洞质量 M 无关。" +
+    "之所以选超大质量黑洞，是让潮汐加速度（∝ 1/M²）足够小，飞船才能悬停存活。";
+
+  const premiseBalance = document.createElement("p");
+  premiseBalance.className = "dive-premise-line dive-premise-note";
+  premiseBalance.textContent = "「省燃料」属于游戏平衡数值；时间那一列才是由公式算出的。";
+
+  premise.append(premiseLine, premiseMass, premiseBalance);
+
+  const status = document.createElement("p");
+  status.className = "dive-status";
+  status.setAttribute("aria-live", "polite");
+
+  const grid = document.createElement("div");
+  grid.className = "dive-tier-grid";
+  grid.setAttribute("role", "group");
+  grid.setAttribute("aria-label", "下潜档位");
+
+  const forecast = document.createElement("div");
+  forecast.className = "dive-forecast";
+  forecast.hidden = true;
+
+  const forecastTitle = document.createElement("p");
+  forecastTitle.className = "dive-forecast-title";
+  forecastTitle.textContent = "导航 AI 推演 · 静态预览";
+
+  const forecastScope = document.createElement("p");
+  forecastScope.className = "dive-forecast-scope";
+
+  const forecastFuel = document.createElement("div");
+  forecastFuel.className = "dive-forecast-row";
+  const forecastTime = document.createElement("div");
+  forecastTime.className = "dive-forecast-row";
+  const forecastCognition = document.createElement("div");
+  forecastCognition.className = "dive-forecast-row";
+
+  const forecastConclusion = document.createElement("p");
+  forecastConclusion.className = "dive-forecast-conclusion";
+
+  forecast.append(
+    forecastTitle,
+    forecastScope,
+    forecastFuel,
+    forecastTime,
+    forecastCognition,
+    forecastConclusion,
+  );
+
+  const restate = document.createElement("div");
+  restate.className = "puzzle-restate";
+  restate.hidden = true;
+  restate.setAttribute("aria-live", "polite");
+
+  const restateTitle = document.createElement("p");
+  restateTitle.className = "puzzle-restate-title";
+  restateTitle.textContent = "下潜结算 · 钟差核对";
+
+  const restateReadings = document.createElement("p");
+  restateReadings.className = "puzzle-restate-readings";
+
+  const restateConclusion = document.createElement("p");
+  restateConclusion.className = "puzzle-restate-conclusion";
+
+  restate.append(restateTitle, restateReadings, restateConclusion);
+
+  const continueButton = document.createElement("button");
+  continueButton.type = "button";
+  continueButton.className = "puzzle-side";
+  continueButton.textContent = "收起操作台 · 继续";
+  continueButton.hidden = true;
+  continueButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    options.onContinue?.();
+  });
+  restate.append(continueButton);
+
+  const actions = document.createElement("div");
+  actions.className = "dive-actions";
+
+  const forecastButton = document.createElement("button");
+  forecastButton.type = "button";
+  forecastButton.className = "puzzle-side";
+  forecastButton.textContent = "导航 AI 推演";
+
+  const confirmButton = document.createElement("button");
+  confirmButton.type = "button";
+  confirmButton.className = "dive-confirm";
+  confirmButton.textContent = "确认下潜";
+  confirmButton.disabled = true;
+
+  actions.append(forecastButton, confirmButton, status);
+
+  const tierButtons: HTMLButtonElement[] = [];
+
+  let selectedIndex: number | null = null;
+  let confirmed = false;
+  let forecastUsed = false;
+
+  const refreshForecastButton = (): void => {
+    if (forecastUsed) {
+      forecastButton.disabled = true;
+      forecastButton.textContent = "推演已查看";
+      return;
+    }
+    const quotaAvailable =
+      options.canUseAiForecast === undefined || options.canUseAiForecast();
+    if (!quotaAvailable) {
+      forecastButton.disabled = true;
+      forecastButton.textContent = "推演配额已用完";
+      return;
+    }
+    forecastButton.disabled = confirmed || selectedIndex === null;
+    forecastButton.textContent = "导航 AI 推演";
+  };
+
+  const applySelection = (index: number): void => {
+    if (confirmed) return;
+    selectedIndex = index;
+    for (const button of tierButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.tierIndex === String(index)));
+    }
+    confirmButton.disabled = false;
+    status.textContent = "";
+    refreshForecastButton();
+    options.onPreviewTier?.(tierViews[index]?.tier.rOverRs ?? 1.5);
+  };
+
+  const renderForecast = (view: TierView): void => {
+    const state = options.getState();
+    const remainingYears = Math.max(0, state.timeYears - view.yearsFar);
+
+    forecastScope.textContent = `若你选 r/r_s = ${formatRadius(view.tier.rOverRs)}：`;
+    forecastFuel.replaceChildren(
+      createForecastTerm("燃料"),
+      createForecastValue(`${formatSigned(view.tier.fuelSavedKms, 1)} km/s`),
+    );
+    forecastTime.replaceChildren(
+      createForecastTerm("时间"),
+      createForecastValue(
+        `−${view.yearsFar.toFixed(2)} 年（远处 ${view.monthsFar.toFixed(1)} 月）`,
+      ),
+    );
+    forecastCognition.replaceChildren(
+      createForecastTerm("认知"),
+      createForecastValue(formatSigned(view.tier.cognitionDelta, 0)),
+    );
+    forecastConclusion.textContent =
+      `结论：按当前倒计时 ${state.timeYears.toFixed(2)} 年，这一档之后只剩 ${remainingYears.toFixed(2)} 年。`;
+    forecast.hidden = false;
+    forecast.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  forecastButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (confirmed || forecastUsed || selectedIndex === null) return;
+    if (options.canUseAiForecast !== undefined && !options.canUseAiForecast()) {
+      refreshForecastButton();
+      return;
+    }
+    const view = tierViews[selectedIndex];
+    if (view === undefined) return;
+
+    forecastUsed = true;
+    // 配额计数只在玩家确认查看推演时触发一次
+    options.onAiForecastUsed?.();
+    renderForecast(view);
+    refreshForecastButton();
+  });
+
+  confirmButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (confirmed || selectedIndex === null) return;
+    const view = tierViews[selectedIndex];
+    if (view === undefined) return;
+
+    confirmed = true;
+    const result = applyAction(options.getState(), {
+      type: "chooseDiveTier",
+      tierIndex: selectedIndex,
+    });
+
+    for (const button of tierButtons) button.disabled = true;
+    confirmButton.disabled = true;
+    refreshForecastButton();
+
+    const fleet = findEvent(result.events, "fleetElapsedYears");
+    const saved = findEvent(result.events, "fuelSaved");
+    const cost = findEvent(result.events, "timeCost");
+    const cognition = findEvent(result.events, "cognitionChanged");
+    const fleetYears = fleet?.years ?? view.yearsFar;
+    const savedFuel = saved?.fuelKms ?? view.tier.fuelSavedKms;
+    const timeCost = cost?.years ?? view.yearsFar;
+    const cognitionDelta = cognition?.delta ?? view.tier.cognitionDelta;
+
+    restateReadings.textContent =
+      `r/r_s = ${formatRadius(view.tier.rOverRs)}：本地观测 ${OBSERVATION_LOCAL_MONTHS} 个月，` +
+      `远处流逝 ${view.monthsFar.toFixed(1)} 个月（${fleetYears.toFixed(2)} 年）。`;
+    restateConclusion.textContent =
+      `你不在时，船队过去了 ${fleetYears.toFixed(2)} 年。` +
+      `燃料 ${formatSigned(savedFuel, 1)} km/s，倒计时 −${timeCost.toFixed(2)} 年，` +
+      `认知 ${formatSigned(cognitionDelta, 0)}。` +
+      "膨胀比例只由 r/r_s 决定，与黑洞质量无关。";
+    restate.hidden = false;
+    continueButton.hidden = false;
+    status.textContent = "档位已锁定。";
+
+    options.onResult(result);
+  });
+
+  for (const view of tierViews) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "dive-tier";
+    button.dataset.tierIndex = String(view.index);
+    button.setAttribute("aria-pressed", "false");
+
+    const head = document.createElement("span");
+    head.className = "dive-tier-head";
+
+    const radius = document.createElement("span");
+    radius.className = "dive-tier-radius";
+    radius.textContent = `r/r_s = ${formatRadius(view.tier.rOverRs)}`;
+
+    const code = document.createElement("span");
+    code.className = "dive-tier-index";
+    code.setAttribute("aria-hidden", "true");
+    code.textContent = `D-${String(view.index + 1).padStart(2, "0")}`;
+
+    head.append(radius, code);
+
+    const timing = document.createElement("span");
+    timing.className = "dive-tier-meta";
+    timing.textContent = `远处 ${view.monthsFar.toFixed(1)} 月 / ${view.yearsFar.toFixed(2)} 年`;
+
+    const costs = document.createElement("span");
+    costs.className = "dive-tier-costs";
+    costs.textContent =
+      `燃料 ${formatSigned(view.tier.fuelSavedKms, 1)} · 认知 ${formatSigned(view.tier.cognitionDelta, 0)}`;
+
+    button.append(head, timing, costs);
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      applySelection(view.index);
+    });
+
+    tierButtons.push(button);
+    grid.append(button);
+  }
+
+  refreshForecastButton();
+
+  panel.append(premise, grid, actions, forecast, restate);
+  return panel;
+}
+
+function createForecastTerm(label: string): HTMLElement {
+  const term = document.createElement("span");
+  term.className = "dive-forecast-key";
+  term.textContent = label;
+  return term;
+}
+
+function createForecastValue(text: string): HTMLElement {
+  const value = document.createElement("span");
+  value.className = "dive-forecast-value";
+  value.textContent = text;
+  return value;
+}

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="星空科普 · 黑洞光子环">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="70%">
+      <stop offset="0%" stop-color="#1a2834" />
+      <stop offset="60%" stop-color="#0d131a" />
+      <stop offset="100%" stop-color="#080b0f" />
+    </radialGradient>
+    <linearGradient id="disk" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#4f6d7d" stop-opacity="0.10" />
+      <stop offset="28%" stop-color="#bfe4ec" stop-opacity="0.80" />
+      <stop offset="52%" stop-color="#ffffff" stop-opacity="0.96" />
+      <stop offset="76%" stop-color="#bfe4ec" stop-opacity="0.78" />
+      <stop offset="100%" stop-color="#4f6d7d" stop-opacity="0.10" />
+    </linearGradient>
+    <radialGradient id="photonGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="76%" stop-color="#eaf6ff" stop-opacity="0" />
+      <stop offset="88%" stop-color="#eaf6ff" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#bfe4ec" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bg)" />
+
+  <g fill="#eaf6ff">
+    <circle cx="92" cy="106" r="2.4" opacity="0.72" />
+    <circle cx="418" cy="94" r="3.0" opacity="0.80" />
+    <circle cx="392" cy="404" r="2.2" opacity="0.62" />
+    <circle cx="122" cy="398" r="2.6" opacity="0.68" />
+    <circle cx="170" cy="72" r="1.7" opacity="0.55" />
+    <circle cx="438" cy="214" r="1.9" opacity="0.58" />
+    <circle cx="70" cy="272" r="1.6" opacity="0.48" />
+  </g>
+
+  <g transform="rotate(-16 256 256)">
+    <ellipse cx="256" cy="256" rx="188" ry="52" fill="none" stroke="#bfe4ec" stroke-opacity="0.12" stroke-width="36" />
+    <ellipse cx="256" cy="256" rx="188" ry="52" fill="none" stroke="url(#disk)" stroke-width="14" />
+    <ellipse cx="256" cy="256" rx="188" ry="52" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3" />
+  </g>
+
+  <circle cx="256" cy="256" r="158" fill="url(#photonGlow)" />
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#eaf6ff" stroke-opacity="0.18" stroke-width="20" />
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#eaf6ff" stroke-width="7" />
+  <circle cx="256" cy="256" r="136" fill="#05070a" />
+
+  <path d="M 118 256 A 138 138 0 0 1 394 256" fill="none" stroke="#eaf6ff" stroke-opacity="0.45" stroke-width="3" />
+</svg>

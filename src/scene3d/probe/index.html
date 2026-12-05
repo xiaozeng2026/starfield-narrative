@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>黑洞帧率探针</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+      }
+      #stats {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        color: #c9d1d9;
+        font: 12px/1.5 ui-monospace, monospace;
+        background: rgba(14, 17, 20, 0.65);
+        padding: 6px 8px;
+        border-radius: 4px;
+        pointer-events: none;
+        white-space: pre;
+      }
+      #fs {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        color: #c9d1d9;
+        background: rgba(22, 27, 32, 0.85);
+        border: 1px solid #232a31;
+        border-radius: 4px;
+        padding: 6px 10px;
+        font: 12px ui-monospace, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="stats">
+      <div id="fps">FPS --</div>
+      <div id="summary">测量 60 秒…</div>
+      <div id="device"></div>
+    </div>
+    <button id="fs" type="button">全屏</button>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
