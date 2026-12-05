@@ -12,7 +12,7 @@ import {
  */
 
 export const SETTINGS_STORAGE_KEY = "sfs:settings:v1";
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.1.0";
 
 export interface AppSettings {
   readonly version: 1;

@@ -1,6 +1,6 @@
 # 星空科普剧情版 · 系统架构
 
-> 版本：v1.0.0  
+> 版本：v1.1.0  
 > 统计日期：2026-12-05  
 > 扫描口径：仓库内 `.ts` / `.js` / `.mjs` / `.css` / `.html` / `.json` / `.md` / `.yml` / `.svg` / `.webmanifest` 文本文件，排除 `node_modules/`、`dist/`、`.git/`、截图缓存；行数为文件物理行数（含空行）。本文档自身不计入统计。  
 > 指标口径：全部来自本机实跑 `npm run verify`（`npm test && npm run build && npm run check:budget`）的真实输出，未写入任何估算值。
@@ -15,7 +15,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：业务主入口在预算门禁中实测 65.27 kB gzip，主样式 6.78 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：业务主入口在预算门禁中实测 75.82 kB gzip，主样式 7.87 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -29,7 +29,7 @@ UI 层是唯一的组合根：它可以直接调用物理、状态机、场景�
 这样做的直接收益：
 
 - 可以在 Node / Vitest 中直接跑纯函数测试，不需要浏览器、WebGL 或 DOM 桩。
-- 物理复算与叙事分支可以脱离渲染独立验证；当前 27 个测试文件、168 项测试全部在 Node 环境通过。
+- 物理复算与叙事分支可以脱离渲染独立验证；当前 30 个测试文件、176 项测试全部在 Node 环境通过。
 - 3D 场景或 Canvas 2D 降级只消费状态，不参与“事实计算”，避免渲染层反过来改写科学结论。
 
 `src/physics/` 内部只依赖自己的常数文件；`src/game/` 依赖 `src/config/`、`src/physics/` 与自身类型；`src/ui/` 才把它们组合起来。
@@ -90,7 +90,7 @@ flowchart TB
   subgraph L3["③ 领域规则与剧本层 · src/config + content + src/game"]
     C1["balance.ts<br/>游戏平衡假设"]
     C2["act1 / act2 / act3 / endings"]
-    C3["state / reducer / resolve / types"]
+    C3["state / reducer / resolve / types / quiz"]
     C4["spectrum / slingshot / dive / planetChoice"]
   end
 
@@ -98,7 +98,7 @@ flowchart TB
     D1["app.ts<br/>唯一组合根"]
     D2["titleScreen / player / typewriter"]
     D3["puzzle1~4 / ending / resources / surfaceSurvey"]
-    D4["storage / settings / sanitize"]
+    D4["storage / settings / sanitize / quizModal / missionReport / codex"]
     D5["tokens.css"]
   end
 
@@ -282,13 +282,13 @@ flowchart TD
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
 | `TRAE-提示词手册.md` | 497 | 协作提示词手册 |
-| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 20,510 行的源码统计） |
+| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 22,270 行的源码统计） |
 
 ### 5.2 学术事实层 `docs/`
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `docs/physics/README.md` | 78 | 事实卡索引、断言分级与使用规则 |
+| `docs/physics/README.md` | 82 | 事实卡索引、断言分级与使用规则 |
 | `docs/physics/数值总表.md` | 270 | 唯一取数来源：常数、四档、候选行星、平衡值 |
 | `docs/physics/PHYSICS-CLAIMS.md` | 134 | 答辩用 S / A / R 三类声明总表与参考文献 |
 | `docs/physics/FC-01-恒星光谱与维恩位移.md` | 123 | 黑体、维恩位移、光谱型与宜居带事实卡 |
@@ -354,7 +354,11 @@ flowchart TD
 | `src/game/puzzles/slingshot.test.ts` | 49 | 弹弓谜题测试 |
 | `src/game/puzzles/dive.test.ts` | 94 | 下潜谜题测试 |
 | `src/game/puzzles/planetChoice.test.ts` | 73 | 候选行星谜题测试 |
+| `src/game/quiz.ts` | 305 | 航前 / 航后科普认知题库与纯函数评估、独立存储解析 |
+| `src/game/quiz.test.ts` | 94 | 题库口径、评分与存储解析测试 |
 | `src/game/fullFlow.test.ts` | 143 | 全链路状态机回归 |
+| `src/game/quiz.ts` | 277 | 航前 / 航后 4 题科普认知对照题库、判分、增益计算与校验（零 DOM） |
+| `src/game/quiz.test.ts` | 84 | 科普测验题库一致性、认知增益与防篡改测试 |
 
 ### 5.5 交互编排与安全层 `src/ui/`
 
@@ -373,19 +377,28 @@ flowchart TD
 | `src/ui/surfaceSurvey.ts` | 558 | EVA 站点面板、采样、轨道探针 |
 | `src/ui/storage.ts` | 268 | `sfs:v1` 单槽读写与严格校验 |
 | `src/ui/settings.ts` | 337 | `sfs:settings:v1`、设置弹窗、导出与重开 |
+| `src/ui/quizModal.ts` | 322 | 航前 / 航后科普快测模态框与 Space 隔离 |
+| `src/ui/missionReport.ts` | 532 | 结案任务报告与 1080×1920 Canvas 分享海报 |
+| `src/ui/missionReport.test.ts` | 62 | 任务报告数值与海报生成测试 |
 | `src/ui/sanitize.ts` | 27 | 行星命名清洗 |
 | `src/ui/storage.test.ts` | 210 | 存档损坏、越界、伪造 id、隐私模式测试 |
 | `src/ui/settings.test.ts` | 75 | 设置回落与存储异常测试 |
 | `src/ui/sanitize.test.ts` | 34 | 控制字符、零宽字符、代理对截断测试 |
+| `src/ui/quizModal.ts` | 274 | 航前 / 航后科普快测弹窗、逐题解析与双阶段增益对照条 |
+| `src/ui/missionReport.ts` | 458 | 结案任务报告与 1080×1920 离屏 Canvas 分享海报生成导出 |
+| `src/ui/missionReport.test.ts` | 56 | 结案报告遥测格式化、增益汇总与无伪造测试 |
+| `src/ui/codex.ts` | 366 | 天体与物理原理图鉴面板（全物理现算 + 一键 3D 实景联动） |
+| `src/ui/codex.test.ts` | 28 | 图鉴实时物理复算一致性与三层口径测试 |
 
 ### 5.6 感官引擎层 `src/scene3d/`
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/scene3d/index.ts` | 2449 | 场景控制器、WebGL 渲染循环、自阴影与后处理管线、2D 降级、上下文丢失续跑、低帧看门狗 |
-| `src/scene3d/cockpit.ts` | 1022 | 倒角驾驶舱外廓、`PCFSoftShadowMap` 实时自阴影、动态天体光照与冷灰 PBR 内设 |
-| `src/scene3d/environments.ts` | 1174 | 恒星、行星、气态巨星旋涡、候选行星云影、冰尘环、黑洞与彗星 |
-| `src/scene3d/cinemaPass.ts` | 117 | 单 Pass 电影光学后处理（变形镜头横向炫光、胶片颗粒、舷窗镀膜、暗角与重力色散） |
+| `src/scene3d/index.ts` | 2696 | 场景控制器、WebGL 渲染循环、自阴影与后处理管线、2D 降级、上下文丢失续跑、低帧看门狗 |
+| `src/scene3d/cinemaPass.ts` | 138 | 单 Pass 电影光学后处理：变形拉丝、暗部颗粒、暗角与边缘色散 |
+| `src/scene3d/cockpit.ts` | 1164 | 倒角驾驶舱外廓、`PCFSoftShadowMap` 实时自阴影、动态天体光照与冷灰 PBR 内设 |
+| `src/scene3d/environments.ts` | 1319 | 恒星、行星、气态巨星旋涡、候选行星云影、冰尘环、黑洞与彗星 |
+| `src/scene3d/cinemaPass.ts` | 138 | 单 Pass 电影光学后处理（变形镜头横向炫光、胶片颗粒、舷窗镀膜、暗角与重力色散） |
 | `src/scene3d/starfield.ts` | 561 | 程序化星野、亮星衍射星芒、2D 星空绘制 |
 | `src/scene3d/nebula.ts` | 139 | 程序化 fBM 星云穹顶 |
 | `src/scene3d/flight.ts` | 303 | 两段第一视角航行的纯逻辑、碰撞与油耗 |
@@ -395,7 +408,7 @@ flowchart TD
 | `src/scene3d/quality.test.ts` | 64 | 分档、DPR、NaN、降档测试 |
 | `src/scene3d/probe/index.html` | 57 | 场景探针页面 |
 | `src/scene3d/probe/main.ts` | 209 | 场景探针入口 |
-| `src/scene3d/probe/three-shim.d.ts` | 364 | 探针与扩展用 Three 类型垫片 |
+| `src/scene3d/probe/three-shim.d.ts` | 405 | 探针与扩展用 Three 类型垫片 |
 
 ### 5.7 声景层 `src/audio/`
 
@@ -426,14 +439,12 @@ flowchart TD
 
 | 指标 | 实测值 | 来源 |
 |---|---:|---|
-| 测试文件 | 27 | `npm run verify` |
-| 测试项 | 168 | `npm run verify` |
-| 源码文本文件 | 105 | 本机扫描（不含 `node_modules`、`dist`、截图缓存与本文档） |
-| 源码文本行数 | 20,510 | 同上；不含 `_headers`、PNG、`pnpm-lock.yaml` 与本文档 |
-| 业务主包 gzip | 65.27 kB | `check-budget.mjs`（Node zlib） |
-| 主样式 gzip | 6.78 kB | `check-budget.mjs`（Node zlib） |
+| 测试文件 | 30 | `npm run verify` |
+| 测试项 | 176 | `npm run verify` |
+| 业务主包 gzip | 75.82 kB | `check-budget.mjs`（Node zlib） |
+| 主样式 gzip | 7.87 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
-| 构建体积（Vite 报告） | app 195.11 kB / gzip 67.07 kB；CSS 36.05 kB / gzip 6.95 kB | `npm run build` |
+| 构建体积（Vite 报告） | app 225.62 kB / gzip 77.91 kB；CSS 42.30 kB / gzip 8.09 kB | `npm run build` |
 | 预算上限 | 业务 80 kB、样式 15 kB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 

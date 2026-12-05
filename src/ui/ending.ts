@@ -43,6 +43,12 @@ export type EndingPanelOptions = {
   onRestart: () => void;
   /** 如「ARC-219 d ·「新岸」」；为空时只显示编目。 */
   planetArchiveLabel?: string;
+  /** 航前 / 航后认知对照摘要 */
+  quizGainSummary?: string;
+  postQuizDone?: boolean;
+  onOpenPostQuiz?: () => void;
+  onOpenPoster?: () => void;
+  onOpenCodex?: () => void;
 };
 
 /** 结局页：结局正文 +（硬结局的）死因摘要 + 重新开始。 */
@@ -76,8 +82,52 @@ export function createEndingPanel(options: EndingPanelOptions): HTMLElement {
     panel.append(reasonEl);
   }
 
+  if (options.quizGainSummary !== undefined && options.quizGainSummary.length > 0) {
+    const gainBox = document.createElement("p");
+    gainBox.className = "ending-quiz-summary";
+    gainBox.textContent = `科普认知记录：${options.quizGainSummary}`;
+    panel.append(gainBox);
+  }
+
   const actions = document.createElement("div");
   actions.className = "ending-actions";
+
+  if (options.onOpenPostQuiz !== undefined) {
+    const quizBtn = document.createElement("button");
+    quizBtn.type = "button";
+    quizBtn.className = "puzzle-side ending-action-accent";
+    quizBtn.textContent = options.postQuizDone ? "查看科普认知对照" : "航后科普复测（4 题）";
+    quizBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      options.onOpenPostQuiz?.();
+    });
+    actions.append(quizBtn);
+  }
+
+  if (options.onOpenPoster !== undefined) {
+    const posterBtn = document.createElement("button");
+    posterBtn.type = "button";
+    posterBtn.className = "puzzle-side ending-action-accent";
+    posterBtn.textContent = "生成结案海报（PNG）";
+    posterBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      options.onOpenPoster?.();
+    });
+    actions.append(posterBtn);
+  }
+
+  if (options.onOpenCodex !== undefined) {
+    const codexBtn = document.createElement("button");
+    codexBtn.type = "button";
+    codexBtn.className = "puzzle-side";
+    codexBtn.textContent = "天体原理图鉴";
+    codexBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      options.onOpenCodex?.();
+    });
+    actions.append(codexBtn);
+  }
+
   const restart = document.createElement("button");
   restart.type = "button";
   restart.className = "puzzle-side";

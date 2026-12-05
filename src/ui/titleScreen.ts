@@ -9,10 +9,14 @@ export interface TitleScreenOptions {
   readonly hasSave: boolean;
   readonly onStart: () => void;
   readonly onContinue: () => void;
+  readonly preQuizLabel?: string;
+  readonly onOpenPreQuiz?: () => void;
+  readonly onOpenCodex?: () => void;
 }
 
 export interface TitleScreenHandle {
   readonly el: HTMLElement;
+  setPreQuizLabel(label: string): void;
   destroy(): void;
 }
 
@@ -100,11 +104,36 @@ export function createTitleScreen(options: TitleScreenOptions): TitleScreenHandl
 
   actions.append(startButton, continueButton);
 
+  const toolsRow = document.createElement("div");
+  toolsRow.className = "title-tools";
+
+  const preQuizButton = document.createElement("button");
+  preQuizButton.type = "button";
+  preQuizButton.className = "title-science-toggle";
+  preQuizButton.textContent = options.preQuizLabel ?? "航前科普快测（4 题）";
+  preQuizButton.hidden = options.onOpenPreQuiz === undefined;
+  preQuizButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    options.onOpenPreQuiz?.();
+  });
+
+  const codexButton = document.createElement("button");
+  codexButton.type = "button";
+  codexButton.className = "title-science-toggle";
+  codexButton.textContent = "天体与原理图鉴";
+  codexButton.hidden = options.onOpenCodex === undefined;
+  codexButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    options.onOpenCodex?.();
+  });
+
   const scienceToggle = document.createElement("button");
   scienceToggle.type = "button";
   scienceToggle.className = "title-science-toggle";
   scienceToggle.textContent = "科学口径与数据出处";
   scienceToggle.setAttribute("aria-expanded", "false");
+
+  toolsRow.append(preQuizButton, codexButton, scienceToggle);
 
   const sciencePanel = document.createElement("div");
   sciencePanel.className = "title-science";
@@ -154,11 +183,14 @@ export function createTitleScreen(options: TitleScreenOptions): TitleScreenHandl
     setScienceOpen(sciencePanel.hidden === true);
   });
 
-  frame.append(kicker, title, lede, note, actions, scienceToggle, sciencePanel);
+  frame.append(kicker, title, lede, note, actions, toolsRow, sciencePanel);
   el.append(frame);
 
   return {
     el,
+    setPreQuizLabel: (label: string) => {
+      preQuizButton.textContent = label;
+    },
     destroy: () => {
       el.remove();
     },

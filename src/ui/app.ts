@@ -9,6 +9,7 @@ import {
   MONTHS_PER_YEAR,
   OBSERVATION_LOCAL_MONTHS,
 } from "../config/balance";
+import { computeLearningGain, type QuizRecord } from "../game/quiz";
 import { applyAction } from "../game/reducer";
 import { resolveEnding } from "../game/resolve";
 import { createInitialState } from "../game/state";
@@ -18,16 +19,19 @@ import { elapsedMonthsFar } from "../physics/timeDilation";
 import { createSoundEngine } from "../audio/soundEngine";
 import { mount as mountScene, type QualityTier, type SceneEnvironment, type SurfaceStationId } from "../scene3d/index";
 import { QUALITY_PRESETS } from "../scene3d/quality";
+import { createCodexModal } from "./codex";
 import {
   createEndingPanel,
   createFinalChoicePanel,
   type FinalChoiceValue,
 } from "./ending";
+import { createMissionReportModal } from "./missionReport";
 import { createPlayer, type NarrativeDepth, type PlayerChange } from "./player";
 import { createPuzzle1, type PuzzleResult } from "./puzzle1";
 import { createPuzzle2 } from "./puzzle2";
 import { createPuzzle3 } from "./puzzle3";
 import { createPuzzle4 } from "./puzzle4";
+import { createQuizModal, loadQuizRecord } from "./quizModal";
 import { renderResources } from "./resources";
 import { sanitizePlanetName } from "./sanitize";
 import {
@@ -184,13 +188,19 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   restartButton.textContent = "重新开始";
   restartButton.hidden = savedRun === null;
 
+  const codexTopButton = document.createElement("button");
+  codexTopButton.type = "button";
+  codexTopButton.className = "settings-button";
+  codexTopButton.textContent = "图鉴";
+  codexTopButton.setAttribute("aria-label", "天体与物理原理图鉴");
+
   const settingsButton = document.createElement("button");
   settingsButton.type = "button";
   settingsButton.className = "settings-button";
   settingsButton.textContent = "设置";
   settingsButton.setAttribute("aria-label", "舰桥设置");
 
-  hudRight.append(restartButton, settingsButton, depthControl, telemetry);
+  hudRight.append(restartButton, codexTopButton, settingsButton, depthControl, telemetry);
   topbar.append(mission, hudRight);
 
   const workspace = document.createElement("div");
@@ -318,6 +328,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   let currentEnvironment: SceneEnvironment | null = null;
   let aiForecastUsed = savedRun?.aiForecastUsed ?? 0;
   let endingLayer: HTMLElement | null = null;
+  let activeEndingId: EndingId | null = null;
+  let quizRecord: QuizRecord = loadQuizRecord();
   let lastCustomName: string | null = savedRun?.customPlanetName ?? null;
   let planetArchiveLabel = DEFAULT_PLANET_LABEL;
   let chosenPlanetId: string | null = savedRun?.chosenPlanetId ?? null;
@@ -393,6 +405,44 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     app.setAttribute("inert", "");
   };
 
+  const preQuizButtonLabel = (): string =>
+    quizRecord.pre === null
+      ? "航前科普快测（4 题）"
+      : `航前科普摸底（已测 ${quizRecord.pre.score}/${quizRecord.pre.total}）`;
+
+  const renderEndingPanelFor = (endingId: EndingId): void => {
+    activeEndingId = endingId;
+    const gain = computeLearningGain(quizRecord);
+    showEndingLayer(
+      createEndingPanel({
+        endingId,
+        state,
+        onRestart: restart,
+        planetArchiveLabel,
+        quizGainSummary: gain.headline,
+        postQuizDone: quizRecord.post !== null,
+        onOpenPostQuiz: () => {
+          sound.playClick();
+          quizModal.open("post");
+        },
+        onOpenPoster: () => {
+          sound.playClick();
+          reportModal.open({
+            endingId,
+            state,
+            planetArchiveLabel,
+            diveMonths,
+            quizRecord,
+          });
+        },
+        onOpenCodex: () => {
+          sound.playClick();
+          codexModal.open();
+        },
+      }),
+    );
+  };
+
   const showDeath = (ending: Exclude<Ending, "choice">): void => {
     frozen = true;
     clearSavedRun();
@@ -415,26 +465,12 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     activePuzzle = null;
     flying = false;
     setMode("story");
-    showEndingLayer(
-      createEndingPanel({
-        endingId: ending,
-        state,
-        onRestart: restart,
-        planetArchiveLabel,
-      }),
-    );
+    renderEndingPanelFor(ending);
   };
 
   const showFinalEnding = (endingId: EndingId): void => {
     clearSavedRun();
-    showEndingLayer(
-      createEndingPanel({
-        endingId,
-        state,
-        onRestart: restart,
-        planetArchiveLabel,
-      }),
-    );
+    renderEndingPanelFor(endingId);
   };
 
   const commit = (result: { state: GameState; events: GameEvent[] }): boolean => {
@@ -799,9 +835,62 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       settingsButton.blur();
     },
   });
-  root.append(settingsModal.el);
+
+  const quizModal = createQuizModal({
+    getRecord: () => quizRecord,
+    onComplete: (nextRecord, phase) => {
+      quizRecord = nextRecord;
+      sound.playSolved();
+      if (phase === "pre" && title !== null) {
+        title.setPreQuizLabel(preQuizButtonLabel());
+      }
+      if (activeEndingId !== null) {
+        renderEndingPanelFor(activeEndingId);
+      }
+    },
+    onClickSound: () => sound.playClick(),
+    onClose: () => sound.playClick(),
+  });
+
+  const reportModal = createMissionReportModal({
+    onClickSound: () => sound.playClick(),
+    onClose: () => sound.playClick(),
+  });
+
+  const codexModal = createCodexModal({
+    canPreviewScene: () => !flying && !surveyActive,
+    onPreviewEnvironment: (env) => {
+      scene.setEnvironment(env);
+      sound.setAtmosphere(env);
+    },
+    onRestoreEnvironment: () => {
+      const targetEnv = titleOpen ? "starfield" : (currentEnvironment ?? "starfield");
+      scene.setEnvironment(targetEnv);
+      sound.setAtmosphere(targetEnv);
+    },
+    onClickSound: () => sound.playClick(),
+    onClose: () => {
+      sound.playClick();
+      codexTopButton.blur();
+    },
+  });
+
+  const isAnyModalOpen = (): boolean =>
+    settingsModal.isOpen() ||
+    quizModal.isOpen() ||
+    reportModal.isOpen() ||
+    codexModal.isOpen();
+
+  root.append(settingsModal.el, quizModal.el, reportModal.el, codexModal.el);
   // 首次应用持久化设置不算玩家手动切档，保留低帧率看门狗。
   applySettings(appSettings, false);
+
+  codexTopButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    sound.playClick();
+    codexTopButton.blur();
+    codexModal.open();
+  });
 
   settingsButton.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -934,6 +1023,15 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   if (showTitle) {
     title = createTitleScreen({
       hasSave: savedRun !== null,
+      preQuizLabel: preQuizButtonLabel(),
+      onOpenPreQuiz: () => {
+        sound.playClick();
+        quizModal.open("pre");
+      },
+      onOpenCodex: () => {
+        sound.playClick();
+        codexModal.open();
+      },
       onStart: () => {
         if (savedRun === null) {
           // 无存档：直接揭开封面进入第一句，避免重建 WebGL 造成黑闪。
@@ -975,7 +1073,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   }
 
   const advance = (): void => {
-    if (frozen || surveyActive || flying || titleOpen || settingsModal.isOpen()) return;
+    if (frozen || surveyActive || flying || titleOpen || isAnyModalOpen()) return;
     sound.playClick();
     if (typewriter.isRevealing()) {
       typewriter.complete();
@@ -998,7 +1096,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       return;
     }
     if (event.target instanceof HTMLButtonElement) return;
-    if (frozen || surveyActive || flying || titleOpen || settingsModal.isOpen() || activePuzzle !== null) return;
+    if (frozen || surveyActive || flying || titleOpen || isAnyModalOpen() || activePuzzle !== null) return;
     event.preventDefault();
     advance();
   };
@@ -1073,6 +1171,9 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     typewriter.destroy();
     dismissQualityToast();
     settingsModal.destroy();
+    quizModal.destroy();
+    reportModal.destroy();
+    codexModal.destroy();
     sound.destroy();
     unsubscribeResources();
     if (title !== null) {
