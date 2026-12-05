@@ -278,7 +278,7 @@ flowchart TD
 | `tsconfig.json` | 14 | TypeScript 严格模式配置 |
 | `vite.config.ts` | 34 | `base: "./"`、three vendor 分包 |
 | `CHANGELOG.md` | 32 | v1.0.0 → v1.1.0 变更记录 |
-| `README.md` | 98 | 评委入口文档：项目动机、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
+| `README.md` | 94 | 评委入口文档：项目动机、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
 | `SPEC.md` | 431 | 需求规格与验收标准 |
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
