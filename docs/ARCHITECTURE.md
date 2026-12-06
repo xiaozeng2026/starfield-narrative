@@ -278,7 +278,7 @@ flowchart TD
 | `tsconfig.json` | 14 | TypeScript 严格模式配置 |
 | `vite.config.ts` | 34 | `base: "./"`、three vendor 分包 |
 | `CHANGELOG.md` | 32 | v1.0.0 → v1.1.0 变更记录 |
-| `README.md` | 94 | 评委入口文档：项目动机、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
+| `README.md` | 100 | 评委入口文档：项目动机、3 张实机画面、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
 | `SPEC.md` | 431 | 需求规格与验收标准 |
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
@@ -297,7 +297,10 @@ flowchart TD
 | `docs/physics/FC-03-时间膨胀.md` | 146 | 史瓦西半径、时间膨胀、潮汐事实卡 |
 | `docs/physics/FC-04-凌星法与大气光谱.md` | 157 | 凌星深度、开普勒定律、表面重力与生命信号事实卡 |
 | `docs/排期.md` | 67 | 项目阶段排期 |
-| `docs/DEFENSE-CARD.md` | 69 | 一页式科学边界答辩卡、90–120 秒一镜到底演示脚本、高频追问应答与赛前真机终核清单 |
+| `docs/DEFENSE-CARD.md` | 79 | 报名页 194 字简介、一页式科学边界答辩卡、90~120 秒演示脚本、高频追问与真机终核清单 |
+| `docs/screenshots/01-bridge-act1.png` | 538,378 B | 实机截图 1：第一幕驾驶舱、银河流星彗星与光谱定星 |
+| `docs/screenshots/02-blackhole-golden.png` | 330,945 B | 实机截图 2：第二幕黑洞暖金视界与船壳自阴影 |
+| `docs/screenshots/03-codex-science.png` | 161,046 B | 实机截图 3：天体图鉴实时现算与严格/近似/艺术三类徽章 |
 | `docs/superpowers/specs/2026-12-02-first-person-cockpit-design.md` | 149 | 第一人称驾驶舱设计说明 |
 
 ### 5.3 纯物理层 `src/physics/`

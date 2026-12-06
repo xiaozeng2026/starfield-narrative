@@ -3,7 +3,7 @@ dist/
 *.local
 .DS_Store
 .screenshots/
-screenshots/
+/screenshots/
 .trae/
 .trae-html-share-packages/
 .uploads/
