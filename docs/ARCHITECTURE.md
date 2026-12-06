@@ -283,7 +283,7 @@ flowchart TD
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
 | `TRAE-提示词手册.md` | 497 | 协作提示词手册 |
-| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 23,405 行的源码统计） |
+| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 24,072 行的源码统计） |
 
 ### 5.2 学术事实层 `docs/`
 
@@ -429,7 +429,7 @@ flowchart TD
 | `public/icons/icon.svg` | 46 | 冷白光子环矢量图标 |
 | `public/icons/icon-192.png` | 14,036 B | 192×192 图标 |
 | `public/icons/icon-512.png` | 52,769 B | 512×512 图标 |
-| `scripts/check-budget.mjs` | 97 | 路径、PWA 资产、vendor 分包与 gzip 预算门禁 |
+| `scripts/check-budget.mjs` | 110 | 路径、PWA 资产、vendor 分包、首屏与异步业务分包双 gzip 预算门禁 |
 | `.github/workflows/ci.yml` | 39 | push / PR 串行执行类型检查、测试、构建与预算门禁 |
 
 ---
