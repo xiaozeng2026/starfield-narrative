@@ -12,6 +12,7 @@ import { gzipSync } from "node:zlib";
 const DIST_DIR = join(process.cwd(), "dist");
 const ASSETS_DIR = join(DIST_DIR, "assets");
 const MAX_APP_GZIP_KB = 80;
+const MAX_ASYNC_APP_GZIP_KB = 25;
 const MAX_CSS_GZIP_KB = 15;
 
 function fail(message) {
@@ -68,10 +69,21 @@ const appKb = gzipKb(appEntry);
 const cssKb = gzipKb(appCss);
 const threeKb = gzipKb(threeCore);
 
+// 统计所有非 vendor 的业务异步分包，防止通过动态 import 绕过体积门禁
+const asyncAppChunks = files.filter(
+  (f) => f.endsWith(".js") && f !== appEntry && !/^three-/.test(f),
+);
+const asyncAppKb = asyncAppChunks.reduce((sum, file) => sum + gzipKb(file), 0);
+
 const overBudget = [];
 if (appKb > MAX_APP_GZIP_KB) {
   overBudget.push(
     `业务主包 gzip 体积 ${appKb.toFixed(2)} kB 超过预算上限 ${MAX_APP_GZIP_KB} kB`,
+  );
+}
+if (asyncAppKb > MAX_ASYNC_APP_GZIP_KB) {
+  overBudget.push(
+    `业务异步分包总计 gzip 体积 ${asyncAppKb.toFixed(2)} kB 超过预算上限 ${MAX_ASYNC_APP_GZIP_KB} kB`,
   );
 }
 if (cssKb > MAX_CSS_GZIP_KB) {
@@ -86,6 +98,7 @@ for (const message of overBudget) {
 
 console.log(
   `[budget-gate] app=${appKb.toFixed(2)} kB gzip (limit ${MAX_APP_GZIP_KB} kB) | ` +
+    `async=${asyncAppKb.toFixed(2)} kB gzip (${asyncAppChunks.length} chunks, limit ${MAX_ASYNC_APP_GZIP_KB} kB) | ` +
     `css=${cssKb.toFixed(2)} kB gzip (limit ${MAX_CSS_GZIP_KB} kB) | ` +
     `three-core=${threeKb.toFixed(2)} kB gzip`,
 );
