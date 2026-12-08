@@ -4,17 +4,15 @@ import {
   OBSERVATION_LOCAL_MONTHS,
   type DiveTier,
 } from "../config/balance";
-import { applyAction } from "../game/reducer";
-import type { GameEvent, GameState } from "../game/types";
+import type { RunActionResult, RunEvent } from "../game/run";
+import type { GameState } from "../game/types";
 import { elapsedMonthsFar } from "../physics/timeDilation";
-
-export type PuzzleResult = { state: GameState; events: GameEvent[] };
 
 export type Puzzle3Options = {
   getState: () => GameState;
-  onResult: (result: PuzzleResult) => void;
+  onSubmitTier: (tierIndex: number) => RunActionResult;
   canUseAiForecast?: () => boolean;
-  onAiForecastUsed?: () => void;
+  onAiForecastUsed?: () => boolean;
   /** 玩家看完复述后主动收起操作台。 */
   onContinue?: () => void;
   /** 点选档位时实时通知外部推进黑洞视角。 */
@@ -39,11 +37,11 @@ function formatSigned(value: number, digits: number): string {
   return value < 0 ? `−${magnitude}` : `+${magnitude}`;
 }
 
-function findEvent<T extends GameEvent["type"]>(
-  events: readonly GameEvent[],
+function findEvent<T extends RunEvent["type"]>(
+  events: readonly RunEvent[],
   type: T,
-): Extract<GameEvent, { type: T }> | undefined {
-  return events.find((event): event is Extract<GameEvent, { type: T }> => event.type === type);
+): Extract<RunEvent, { type: T }> | undefined {
+  return events.find((event): event is Extract<RunEvent, { type: T }> => event.type === type);
 }
 
 /**
@@ -212,7 +210,7 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
 
     forecastScope.textContent = `若你选 r/r_s = ${formatRadius(view.tier.rOverRs)}：`;
     forecastFuel.replaceChildren(
-      createForecastTerm("燃料"),
+      createForecastTerm("燃料（标称）"),
       createForecastValue(`${formatSigned(view.tier.fuelSavedKms, 1)} km/s`),
     );
     forecastTime.replaceChildren(
@@ -241,9 +239,11 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
     const view = tierViews[selectedIndex];
     if (view === undefined) return;
 
+    if (options.onAiForecastUsed !== undefined && !options.onAiForecastUsed()) {
+      refreshForecastButton();
+      return;
+    }
     forecastUsed = true;
-    // 配额计数只在玩家确认查看推演时触发一次
-    options.onAiForecastUsed?.();
     renderForecast(view);
     refreshForecastButton();
   });
@@ -254,38 +254,48 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
     const view = tierViews[selectedIndex];
     if (view === undefined) return;
 
+    const preState = options.getState();
+    const result = options.onSubmitTier(selectedIndex);
+    if (!result.ok) return;
     confirmed = true;
-    const result = applyAction(options.getState(), {
-      type: "chooseDiveTier",
-      tierIndex: selectedIndex,
-    });
 
     for (const button of tierButtons) button.disabled = true;
     confirmButton.disabled = true;
     refreshForecastButton();
 
     const fleet = findEvent(result.events, "fleetElapsedYears");
-    const saved = findEvent(result.events, "fuelSaved");
     const cost = findEvent(result.events, "timeCost");
     const cognition = findEvent(result.events, "cognitionChanged");
+    const settlement = findEvent(result.events, "fuelSettlement");
     const fleetYears = fleet?.years ?? view.yearsFar;
-    const savedFuel = saved?.fuelKms ?? view.tier.fuelSavedKms;
     const timeCost = cost?.years ?? view.yearsFar;
     const cognitionDelta = cognition?.delta ?? view.tier.cognitionDelta;
+
+    const nominalFuel = settlement?.nominalKms ?? view.tier.fuelSavedKms;
+    const creditedFuel = settlement?.creditedKms ?? nominalFuel;
+    const penaltyFuel = settlement?.penaltyKms ?? 0;
+    const netFuel = settlement?.netKms ?? creditedFuel - penaltyFuel;
+    const truncated = creditedFuel < nominalFuel - 0.0005;
+    const fuelSummary =
+      penaltyFuel > 0.0005
+        ? `燃料到账 ${formatSigned(creditedFuel, 2)} km/s（标称 ${formatSigned(nominalFuel, 1)}），` +
+          `认知惩罚 −${penaltyFuel.toFixed(2)} km/s，净变化 ${formatSigned(netFuel, 2)} km/s`
+        : truncated
+          ? `燃料到账 ${formatSigned(creditedFuel, 2)} km/s（标称 ${formatSigned(nominalFuel, 1)}，` +
+            `受燃料上限 ${preState.fuelCapKms.toFixed(1)} km/s 截断）`
+          : `燃料到账 ${formatSigned(creditedFuel, 2)} km/s（标称 ${formatSigned(nominalFuel, 1)}）`;
 
     restateReadings.textContent =
       `r/r_s = ${formatRadius(view.tier.rOverRs)}：本地观测 ${OBSERVATION_LOCAL_MONTHS} 个月，` +
       `远处流逝 ${view.monthsFar.toFixed(1)} 个月（${fleetYears.toFixed(2)} 年）。`;
     restateConclusion.textContent =
       `你不在时，船队过去了 ${fleetYears.toFixed(2)} 年。` +
-      `燃料 ${formatSigned(savedFuel, 1)} km/s，倒计时 −${timeCost.toFixed(2)} 年，` +
+      `${fuelSummary}，倒计时 −${timeCost.toFixed(2)} 年，` +
       `认知 ${formatSigned(cognitionDelta, 0)}。` +
       "膨胀比例只由 r/r_s 决定，与黑洞质量无关。";
     restate.hidden = false;
     continueButton.hidden = false;
     status.textContent = "档位已锁定。";
-
-    options.onResult(result);
   });
 
   for (const view of tierViews) {
@@ -316,7 +326,7 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
     const costs = document.createElement("span");
     costs.className = "dive-tier-costs";
     costs.textContent =
-      `燃料 ${formatSigned(view.tier.fuelSavedKms, 1)} · 认知 ${formatSigned(view.tier.cognitionDelta, 0)}`;
+      `燃料（标称） ${formatSigned(view.tier.fuelSavedKms, 1)} · 认知 ${formatSigned(view.tier.cognitionDelta, 0)}`;
 
     button.append(head, timing, costs);
     button.addEventListener("click", (event) => {

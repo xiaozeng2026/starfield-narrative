@@ -16,6 +16,7 @@ type LineGroup = {
 
 export type Player = {
   next: () => void;
+  setNodeId: (nodeId: string) => void;
   setDepth: (depth: NarrativeDepth) => void;
   getDepth: () => NarrativeDepth;
   getIndex: () => number;
@@ -78,6 +79,15 @@ export function createPlayer(
     next(): void {
       if (index >= groups.length - 1) return;
       index += 1;
+      emit();
+    },
+    setNodeId(nodeId: string): void {
+      const targetIndex = groups.findIndex((group) => group.id === nodeId);
+      if (targetIndex < 0) {
+        throw new RangeError(`unknown narrative nodeId: ${nodeId}`);
+      }
+      if (targetIndex === index) return;
+      index = targetIndex;
       emit();
     },
     setDepth(nextDepth: NarrativeDepth): void {

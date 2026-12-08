@@ -6,10 +6,7 @@ import {
   THIRD_OPTION_MIN_FUEL_KMS,
 } from "../config/balance";
 import { isThirdOptionUnlocked } from "../game/resolve";
-import type { GameState } from "../game/types";
-
-/** 最终抉择：send = 发送（归顺），keep = 取消（独走），third = 第三种 */
-export type FinalChoiceValue = "send" | "keep" | "third";
+import type { FinalChoice, GameState } from "../game/types";
 
 const ENDING_LABELS: Readonly<Record<EndingId, string>> = {
   stalled: "滞留",
@@ -144,9 +141,9 @@ export function createEndingPanel(options: EndingPanelOptions): HTMLElement {
 
 export type FinalChoiceOptions = {
   state: GameState;
-  onChoose: (choice: FinalChoiceValue) => void;
+  onChoose: (choice: FinalChoice) => void;
   canUseAiForecast?: () => boolean;
-  onAiForecastUsed?: () => void;
+  onAiForecastUsed?: () => boolean;
   /** 如「ARC-219 d ·「新岸」」；为空时只显示编目。 */
   planetArchiveLabel?: string;
 };
@@ -174,7 +171,7 @@ export function createFinalChoicePanel(options: FinalChoiceOptions): HTMLElement
   send.textContent = "发送（归顺）";
   send.addEventListener("click", (event) => {
     event.stopPropagation();
-    options.onChoose("send");
+    options.onChoose("settle");
   });
 
   const keep = document.createElement("button");
@@ -183,7 +180,7 @@ export function createFinalChoicePanel(options: FinalChoiceOptions): HTMLElement
   keep.textContent = "取消（独走）";
   keep.addEventListener("click", (event) => {
     event.stopPropagation();
-    options.onChoose("keep");
+    options.onChoose("solo");
   });
 
   actions.append(send, keep);
@@ -243,8 +240,11 @@ export function createFinalChoicePanel(options: FinalChoiceOptions): HTMLElement
       refreshForecastButton();
       return;
     }
+    if (options.onAiForecastUsed !== undefined && !options.onAiForecastUsed()) {
+      refreshForecastButton();
+      return;
+    }
     forecastUsed = true;
-    options.onAiForecastUsed?.();
     forecastPanel.hidden = false;
     refreshForecastButton();
   });

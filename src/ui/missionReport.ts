@@ -1,5 +1,5 @@
 import { ENDINGS, type EndingId } from "../../content/endings";
-import { PUZZLE4_EVIDENCE_TOTAL } from "../config/balance";
+import { PUZZLE4_EVIDENCE_TOTAL, TIME_INITIAL_YEARS } from "../config/balance";
 import { computeLearningGain, type LearningGainSummary, type QuizRecord } from "../game/quiz";
 import type { GameState } from "../game/types";
 import { createFocusTrap } from "./focusTrap";
@@ -93,7 +93,7 @@ export function buildMissionReportSummary(input: MissionReportInput): MissionRep
       {
         label: "窗口倒计时",
         value: `${state.timeYears.toFixed(2)} 年`,
-        note: "初始窗口 12.00 年",
+        note: `初始窗口 ${TIME_INITIAL_YEARS.toFixed(2)} 年`,
       },
       {
         label: "舰长认知",

@@ -1,12 +1,8 @@
-import { applyAction } from "../game/reducer";
-import type { GameEvent, GameState } from "../game/types";
 import type { SlingSide } from "../game/puzzles/slingshot";
-
-export type PuzzleResult = { state: GameState; events: GameEvent[] };
+import type { RunActionResult, RunEvent } from "../game/run";
 
 export type Puzzle2Options = {
-  getState: () => GameState;
-  onResult: (result: PuzzleResult) => void;
+  onSubmitSide: (side: SlingSide) => RunActionResult;
   /** 提交后对外暴露选定侧，供播放窗外巨行星掠过演示。 */
   onSettled?: (side: SlingSide) => void;
 };
@@ -85,7 +81,8 @@ export function createPuzzle2(options: Puzzle2Options): HTMLElement {
       event.stopPropagation();
       if (settled) return;
 
-      const result = applyAction(options.getState(), { type: "chooseSlingSide", side });
+      const result = options.onSubmitSide(side);
+      if (!result.ok) return;
       settled = true;
       panel.removeAttribute("data-hover");
       panel.dataset.selected = side;
@@ -98,14 +95,24 @@ export function createPuzzle2(options: Puzzle2Options): HTMLElement {
       actions.hidden = true;
       actions.style.display = "none";
 
+      // 方向判断仍以 fuelSaved 是否存在为准；满油时 credited 为 0，但方向仍是正确的。
       const saved = result.events.some((item) => item.type === "fuelSaved");
       if (saved) {
+        const settlement = result.events.find(
+          (item): item is Extract<RunEvent, { type: "fuelSettlement" }> =>
+            item.type === "fuelSettlement",
+        );
+        const credited = settlement?.creditedKms ?? settlement?.nominalKms ?? 0;
+        const nominal = settlement?.nominalKms ?? credited;
+        const creditNote =
+          credited < nominal - 0.0005
+            ? ` 本次燃料实际到账 +${credited.toFixed(2)} km/s（标称 +${nominal.toFixed(1)}，受燃料上限截断）。`
+            : "";
         feedback.textContent =
-          "动量交换成立：行星参考系里你没有变快，是行星的公转方向把你带走了。";
+          "动量交换成立：行星参考系里你没有变快，是行星的公转方向把你带走了。" + creditNote;
       } else {
         feedback.textContent = "方向反了：从公转前方掠过只会被拖慢，观测窗口替你付了账。";
       }
-      options.onResult(result);
       options.onSettled?.(side);
     });
     return button;

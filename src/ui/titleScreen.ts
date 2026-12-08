@@ -5,6 +5,11 @@
  * 文案口径与 docs/physics/PHYSICS-CLAIMS.md 的三级分类一致，不额外发明科学结论。
  */
 
+export interface TitleArchiveWarning {
+  readonly message: string;
+  readonly onExportRaw: () => void;
+}
+
 export interface TitleScreenOptions {
   readonly hasSave: boolean;
   readonly onStart: () => void;
@@ -12,6 +17,8 @@ export interface TitleScreenOptions {
   readonly preQuizLabel?: string;
   readonly onOpenPreQuiz?: () => void;
   readonly onOpenCodex?: () => void;
+  /** 检测到旧版歧义档或损坏档时展示提示与原档导出入口，不静默清空原档。 */
+  readonly archiveWarning?: TitleArchiveWarning;
 }
 
 export interface TitleScreenHandle {
@@ -86,7 +93,7 @@ export function createTitleScreen(options: TitleScreenOptions): TitleScreenHandl
   const startButton = document.createElement("button");
   startButton.type = "button";
   startButton.className = "title-primary";
-  startButton.textContent = "唤醒舰桥";
+  startButton.textContent = options.archiveWarning !== undefined ? "按初始资源重新开始" : "唤醒舰桥";
   startButton.addEventListener("click", (event) => {
     event.stopPropagation();
     options.onStart();
@@ -103,6 +110,29 @@ export function createTitleScreen(options: TitleScreenOptions): TitleScreenHandl
   });
 
   actions.append(startButton, continueButton);
+
+  let warningBox: HTMLElement | null = null;
+  if (options.archiveWarning !== undefined) {
+    const warn = options.archiveWarning;
+    warningBox = document.createElement("div");
+    warningBox.className = "ending-quiz-summary";
+    warningBox.setAttribute("role", "status");
+
+    const warnText = document.createElement("p");
+    warnText.style.margin = "0 0 8px";
+    warnText.textContent = warn.message;
+
+    const exportRawBtn = document.createElement("button");
+    exportRawBtn.type = "button";
+    exportRawBtn.className = "title-secondary";
+    exportRawBtn.textContent = "导出原始存档（JSON）";
+    exportRawBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      warn.onExportRaw();
+    });
+
+    warningBox.append(warnText, exportRawBtn);
+  }
 
   const toolsRow = document.createElement("div");
   toolsRow.className = "title-tools";
@@ -183,7 +213,11 @@ export function createTitleScreen(options: TitleScreenOptions): TitleScreenHandl
     setScienceOpen(sciencePanel.hidden === true);
   });
 
-  frame.append(kicker, title, lede, note, actions, toolsRow, sciencePanel);
+  if (warningBox !== null) {
+    frame.append(kicker, title, lede, note, warningBox, actions, toolsRow, sciencePanel);
+  } else {
+    frame.append(kicker, title, lede, note, actions, toolsRow, sciencePanel);
+  }
   el.append(frame);
 
   return {

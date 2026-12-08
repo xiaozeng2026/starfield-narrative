@@ -4,11 +4,7 @@ import { ACT3_LINES } from "../../content/act3";
 import type { EndingId } from "../../content/endings";
 import { fillTemplate } from "../../content/fill";
 import type { NarrativeLine } from "../../content/schema";
-import {
-  COGNITION_LOW_THRESHOLD,
-  MONTHS_PER_YEAR,
-  OBSERVATION_LOCAL_MONTHS,
-} from "../config/balance";
+import { COGNITION_LOW_THRESHOLD, OBSERVATION_LOCAL_MONTHS } from "../config/balance";
 import {
   computeLearningGain,
   createEmptyQuizRecord,
@@ -17,29 +13,40 @@ import {
   type QuizPhase,
   type QuizRecord,
 } from "../game/quiz";
-import { applyAction } from "../game/reducer";
-import { resolveEnding } from "../game/resolve";
-import { createInitialState } from "../game/state";
-import type { Action, Ending, GameEvent, GameState } from "../game/types";
+import {
+  applyRunAction,
+  createInitialRunState,
+  derivePhase,
+  FORECAST_QUOTA,
+  type FlightLeg,
+  type RunAction,
+  type RunActionResult,
+  type RunState,
+} from "../game/run";
+import type { Ending, FinalChoice, GameState } from "../game/types";
 import { PLANETS } from "../game/puzzles/fixtures";
 import { elapsedMonthsFar } from "../physics/timeDilation";
 import { createSoundEngine } from "../audio/soundEngine";
 import { mount as mountScene, type QualityTier, type SceneEnvironment, type SurfaceStationId } from "../scene3d/index";
 import { QUALITY_PRESETS } from "../scene3d/quality";
 import type { CodexModalHandle } from "./codex";
-import {
-  createEndingPanel,
-  createFinalChoicePanel,
-  type FinalChoiceValue,
-} from "./ending";
+import { createEndingPanel, createFinalChoicePanel } from "./ending";
 import type { MissionReportInput, MissionReportModalHandle } from "./missionReport";
 import { createPlayer, type NarrativeDepth, type PlayerChange } from "./player";
-import { createPuzzle1, type PuzzleResult } from "./puzzle1";
+import { createPuzzle1 } from "./puzzle1";
 import { createPuzzle2 } from "./puzzle2";
 import { createPuzzle3 } from "./puzzle3";
 import { createPuzzle4 } from "./puzzle4";
 import type { QuizModalHandle } from "./quizModal";
 import { renderResources } from "./resources";
+import {
+  clearRunArchives,
+  loadRunArchive,
+  RUN_CONTENT_VERSION,
+  RUN_SCHEMA_VERSION,
+  saveRunArchive,
+  type SavedRunV2,
+} from "./runStorage";
 import { sanitizePlanetName } from "./sanitize";
 import {
   createSettingsModal,
@@ -47,31 +54,12 @@ import {
   saveSettings,
   type AppSettings,
 } from "./settings";
-import {
-  clearSavedRun,
-  loadSavedRun,
-  saveSavedRun,
-  SCHEMA_VERSION,
-  type SavedRun,
-} from "./storage";
 import { createOrbitProbePanel, createSurfaceSurvey, type OrbitProbePanelHandle, type SurfaceSurveyHandle } from "./surfaceSurvey";
-import { createTitleScreen, type TitleScreenHandle } from "./titleScreen";
+import { createTitleScreen, type TitleArchiveWarning, type TitleScreenHandle } from "./titleScreen";
 import { createTypewriter } from "./typewriter";
 
 const DEPTHS: readonly NarrativeDepth[] = [1, 2, 3];
 const LINES = [...ACT1_LINES, ...ACT2_LINES, ...ACT3_LINES];
-/** player 按 id 分组后推进，存档行号必须落在组数范围内。 */
-const LINE_GROUP_COUNT = new Set(LINES.map((line) => line.id)).size;
-
-const PUZZLE1_ID = "a1-05-why-here";
-const PUZZLE2_ID = "b2-02-slingshot";
-const PUZZLE3_ID = "b2-04-dive-choice";
-const PUZZLE4_ID = "c3-02-reading";
-const CHOICE_ID = "c3-04-choice";
-
-const ESCAPE_ENTRY_ID = "a1-06-transition";
-const APPROACH_ENTRY_ID = "b2-01-arrival";
-const ACT2_EXIT_ID = "b2-06-transition";
 
 /** b2-03-observation 在下潜选择之前出现，只能给预检基准值 */
 const PRE_DIVE_REFERENCE_R_OVER_RS = 1.5;
@@ -80,8 +68,6 @@ const PRE_DIVE_REFERENCE_MONTHS = elapsedMonthsFar(
   PRE_DIVE_REFERENCE_R_OVER_RS,
 );
 
-const AI_FORECAST_QUOTA = 2;
-const CORRECTION_COUNT = 3;
 const DEFAULT_PLANET_LABEL = "ARC-219 d";
 const LOW_COGNITION_CLASS = "is-low-cognition";
 
@@ -89,13 +75,16 @@ function padTwoDigits(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-function fleetMonthsOf(events: readonly GameEvent[]): number | null {
-  for (const event of events) {
-    if (event.type === "fleetElapsedYears") {
-      return event.years * MONTHS_PER_YEAR;
-    }
-  }
-  return null;
+function downloadJsonText(filename: string, content: string): void {
+  const blob = new Blob([content], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** 四幕窗外环境：与设计文档 §3.3 的节点划分一致。 */
@@ -127,7 +116,8 @@ function readInitialQuizRecord(): QuizRecord {
 
 function mountApp(root: HTMLElement, showTitle = true): () => void {
   root.replaceChildren();
-  const savedRun = loadSavedRun(LINE_GROUP_COUNT);
+  const archiveLoad = loadRunArchive();
+  const savedV2: SavedRunV2 | null = archiveLoad.kind === "ok" ? archiveLoad.saved : null;
   let titleOpen = showTitle;
   let title: TitleScreenHandle | null = null;
 
@@ -202,7 +192,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   restartButton.type = "button";
   restartButton.className = "restart-button";
   restartButton.textContent = "重新开始";
-  restartButton.hidden = savedRun === null;
+  restartButton.hidden = savedV2 === null;
 
   const codexTopButton = document.createElement("button");
   codexTopButton.type = "button";
@@ -279,26 +269,14 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   });
   typewriter.setInstant(appSettings.instantText);
 
-  let state: GameState = createInitialState();
-  if (savedRun !== null) {
-    state = {
-      ...state,
-      fuelKms: savedRun.fuelKms,
-      fuelCapKms: savedRun.fuelCapKms,
-      timeYears: savedRun.timeYears,
-      cognition: savedRun.cognition,
-      puzzle1Solved: savedRun.puzzle1Done,
-      puzzle4EvidenceCorrectCount: savedRun.puzzle4EvidenceCorrectCount,
-    };
-  }
+  let runState: RunState = savedV2 !== null ? savedV2.run : createInitialRunState();
   const stateListeners = new Set<(value: GameState) => void>();
-  function setState(next: GameState): void {
-    state = next;
-    for (const listener of stateListeners) listener(state);
+  function emitGameState(): void {
+    for (const listener of stateListeners) listener(runState.game);
   }
   function subscribeState(listener: (value: GameState) => void): () => void {
     stateListeners.add(listener);
-    listener(state);
+    listener(runState.game);
     return () => {
       stateListeners.delete(listener);
     };
@@ -311,10 +289,10 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     );
   });
 
-  const player = createPlayer(LINES, savedRun === null ? 1 : savedRun.depth);
-  if (savedRun !== null) {
-    // 监听器尚未挂载，next() 只推进索引，不会触发任何渲染或谜题副作用。
-    for (let step = 0; step < savedRun.lineIndex; step += 1) player.next();
+  const player = createPlayer(LINES, savedV2 === null ? 1 : savedV2.depth);
+  if (savedV2 !== null) {
+    // 监听器尚未挂载，setNodeId 只定位到规范节点，不触发渲染副作用。
+    player.setNodeId(savedV2.run.nodeId);
   }
   const depthButtons = DEPTHS.map((value) => {
     const button = document.createElement("button");
@@ -333,67 +311,78 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   });
 
   let activePuzzle: "puzzle1" | "puzzle2" | "puzzle3" | "puzzle4" | "choice" | null = null;
-  let puzzle2Done = savedRun?.puzzle2Done ?? false;
-  let puzzle3Done = savedRun?.puzzle3Done ?? false;
-  let puzzle4Done = savedRun?.puzzle4Done ?? false;
-  let diveMonths: number | null = savedRun?.diveMonths ?? null;
-  let pendingFlight: "toWell" | "toPlanet" | null = null;
+  let activeFlightLeg: FlightLeg | null = null;
   let flying = false;
   let frozen = false;
   let renderedId: string | null = null;
   let currentEnvironment: SceneEnvironment | null = null;
-  let aiForecastUsed = savedRun?.aiForecastUsed ?? 0;
   let endingLayer: HTMLElement | null = null;
   let activeEndingId: EndingId | null = null;
   let quizRecord: QuizRecord = readInitialQuizRecord();
-  let lastCustomName: string | null = savedRun?.customPlanetName ?? null;
+  let lastCustomName: string | null = savedV2?.customPlanetName ?? null;
   let planetArchiveLabel = DEFAULT_PLANET_LABEL;
-  let chosenPlanetId: string | null = savedRun?.chosenPlanetId ?? null;
   let surveyActive = false;
-  let surfaceDone = savedRun?.surfaceDone ?? false;
   let surfaceSurvey: SurfaceSurveyHandle | null = null;
   let orbitPanel: OrbitProbePanelHandle | null = null;
   let surfaceLayer: HTMLElement | null = null;
 
-  if (savedRun !== null) {
-    const baseLabel = planetLabelOf(savedRun.chosenPlanetId);
+  if (savedV2 !== null) {
+    const baseLabel = planetLabelOf(savedV2.run.chosenPlanetId);
     planetArchiveLabel =
-      savedRun.customPlanetName === null
+      savedV2.customPlanetName === null
         ? baseLabel
-        : `${baseLabel} ·「${savedRun.customPlanetName}」`;
+        : `${baseLabel} ·「${savedV2.customPlanetName}」`;
   }
 
+  let saveWarningShown = false;
+  let saveToastEl: HTMLElement | null = null;
+  const dismissSaveToast = (): void => {
+    if (saveToastEl !== null) {
+      saveToastEl.remove();
+      saveToastEl = null;
+    }
+  };
+  const showSaveWarningToast = (): void => {
+    if (saveWarningShown || disposed) return;
+    saveWarningShown = true;
+    const toast = document.createElement("div");
+    toast.className = "quality-toast";
+    toast.setAttribute("role", "status");
+    const msg = document.createElement("span");
+    msg.textContent = "本次进度未能写入本机存储（隐私模式或空间不足），你仍可继续体验。";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "quality-toast-btn";
+    closeBtn.textContent = "知道了";
+    closeBtn.addEventListener("click", dismissSaveToast);
+    toast.append(msg, closeBtn);
+    root.append(toast);
+    saveToastEl = toast;
+  };
+
   /**
-   * 只在稳定节点落盘：飞行中、EVA 步行中、已冻结结局都不写。
-   * 写入失败由 storage 静默吞掉，不影响流程。
+   * 仅在稳定运行态落盘：飞行中、EVA 步行中、已结束或封面期间不写。
+   * 写入失败必须反馈给玩家，但绝不阻断体验。
    */
   const persistProgress = (): void => {
     if (frozen || flying || surveyActive || titleOpen) return;
-    const run: SavedRun = {
-      schemaVersion: SCHEMA_VERSION,
-      fuelKms: state.fuelKms,
-      fuelCapKms: state.fuelCapKms,
-      timeYears: state.timeYears,
-      cognition: state.cognition,
-      lineIndex: player.getIndex(),
+    if (runState.end.kind !== "playing") return;
+    const snapshot: SavedRunV2 = {
+      schemaVersion: RUN_SCHEMA_VERSION,
+      contentVersion: RUN_CONTENT_VERSION,
+      run: runState,
       depth: player.getDepth(),
       customPlanetName: sanitizePlanetName(lastCustomName),
-      puzzle1Done: state.puzzle1Solved,
-      puzzle2Done,
-      puzzle3Done,
-      puzzle4Done,
-      puzzle4EvidenceCorrectCount: state.puzzle4EvidenceCorrectCount,
-      surfaceDone,
-      chosenPlanetId,
-      aiForecastUsed,
-      diveMonths,
     };
-    saveSavedRun(run);
+    const res = saveRunArchive(snapshot);
+    if (!res.ok) {
+      showSaveWarningToast();
+    }
   };
 
   let cleanup: () => void = () => {};
   const restart = (): void => {
-    clearSavedRun();
+    clearRunArchives();
     cleanup();
     mountApp(root, false);
   };
@@ -432,7 +421,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     showEndingLayer(
       createEndingPanel({
         endingId,
-        state,
+        state: runState.game,
         onRestart: restart,
         planetArchiveLabel,
         quizGainSummary: gain.headline,
@@ -445,9 +434,9 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
           sound.playClick();
           void openReportModal({
             endingId,
-            state,
+            state: runState.game,
             planetArchiveLabel,
-            diveMonths,
+            diveMonths: runState.diveRecord?.monthsFar ?? null,
             quizRecord,
           });
         },
@@ -461,7 +450,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   const showDeath = (ending: Exclude<Ending, "choice">): void => {
     frozen = true;
-    clearSavedRun();
+    clearRunArchives();
     sound.setThrust(false);
     scene.stopFlight();
     scene.stopSurfaceSurvey();
@@ -479,40 +468,60 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     }
     surveyActive = false;
     activePuzzle = null;
+    activeFlightLeg = null;
     flying = false;
     setMode("story");
     renderEndingPanelFor(ending);
   };
 
   const showFinalEnding = (endingId: EndingId): void => {
-    clearSavedRun();
+    frozen = true;
+    clearPuzzle();
+    clearRunArchives();
     renderEndingPanelFor(endingId);
   };
 
-  const commit = (result: { state: GameState; events: GameEvent[] }): boolean => {
-    setState(result.state);
-    const ending = resolveEnding(result.state);
-    if (ending !== "choice") {
-      showDeath(ending);
-      return false;
+  /**
+   * 正式应用唯一领域提交入口：所有业务状态推进均经由 applyRunAction。
+   */
+  const dispatchRun = (
+    action: RunAction,
+    opts?: { readonly skipPersist?: boolean },
+  ): RunActionResult => {
+    const prevNodeId = runState.nodeId;
+    const res = applyRunAction(runState, action);
+    if (!res.ok) return res;
+
+    runState = res.state;
+    emitGameState();
+
+    if (runState.end.kind === "failed") {
+      showDeath(runState.end.cause);
+      return res;
     }
-    persistProgress();
-    return true;
+    if (runState.end.kind === "chosen") {
+      showFinalEnding(runState.end.choice);
+      return res;
+    }
+
+    if (runState.nodeId !== prevNodeId) {
+      player.setNodeId(runState.nodeId);
+    }
+    if (opts?.skipPersist !== true) {
+      persistProgress();
+    }
+    return res;
   };
 
-  const dispatch = (action: Action): boolean => commit(applyAction(state, action));
-
-  const burn = (phase: "escape" | "approachWell" | "departWell" | "correction"): boolean =>
-    dispatch({ type: "burn", phase });
-
-  const canUseAiForecast = (): boolean => aiForecastUsed < AI_FORECAST_QUOTA;
-  const consumeAiForecast = (): void => {
-    sound.playScan();
-    if (aiForecastUsed < AI_FORECAST_QUOTA) aiForecastUsed += 1;
+  const canUseAiForecast = (): boolean => runState.forecastUsed < FORECAST_QUOTA;
+  const consumeAiForecast = (): boolean => {
+    const res = dispatchRun({ type: "consumeForecast" });
+    if (res.ok) sound.playScan();
+    return res.ok;
   };
 
   const templateValues = (): Record<string, string | number> => {
-    const months = diveMonths ?? PRE_DIVE_REFERENCE_MONTHS;
+    const months = runState.diveRecord?.monthsFar ?? PRE_DIVE_REFERENCE_MONTHS;
     return {
       rOverRs: `${PRE_DIVE_REFERENCE_R_OVER_RS}（预检基准，未定）`,
       fleetMonths: months.toFixed(1),
@@ -536,11 +545,12 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     sound.playSolved();
     clearPuzzle();
     setMode("story");
+    hintEl.textContent = "点击屏幕或按空格继续";
   };
 
   const continueStory = (): void => {
     finishPuzzle();
-    player.next();
+    dispatchRun({ type: "advanceStory" });
   };
 
   function showPuzzle1(): void {
@@ -548,10 +558,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     setMode("puzzle");
     puzzleEl.replaceChildren(
       createPuzzle1({
-        getState: () => state,
-        onResult: (result: PuzzleResult) => {
-          if (!commit(result)) return;
-        },
+        onSubmitStar: (starId) => dispatchRun({ type: "chooseStar", starId }),
         onContinue: continueStory,
       }),
     );
@@ -562,12 +569,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     setMode("puzzle");
     puzzleEl.replaceChildren(
       createPuzzle2({
-        getState: () => state,
-        onResult: (result: PuzzleResult) => {
-          if (!commit(result)) return;
-          puzzle2Done = true;
-          persistProgress();
-        },
+        onSubmitSide: (side) => dispatchRun({ type: "chooseSlingSide", side }),
         onSettled: (side) => {
           if (frozen) return;
           scene.playSlingshotPass(side, () => {
@@ -584,13 +586,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     setMode("puzzle");
     puzzleEl.replaceChildren(
       createPuzzle3({
-        getState: () => state,
-        onResult: (result: PuzzleResult) => {
-          const months = fleetMonthsOf(result.events);
-          if (months !== null) diveMonths = months;
-          puzzle3Done = true;
-          if (!commit(result)) return;
-        },
+        getState: () => runState.game,
+        onSubmitTier: (tierIndex) => dispatchRun({ type: "chooseDiveTier", tierIndex }),
         canUseAiForecast,
         onAiForecastUsed: consumeAiForecast,
         onPreviewTier: (rOverRs) => scene.setDiveFocus(rOverRs),
@@ -604,18 +601,10 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     setMode("puzzle");
     puzzleEl.replaceChildren(
       createPuzzle4({
-        getState: () => state,
-        onResult: (result: PuzzleResult) => {
-          puzzle4Done = true;
-          const chosen = result.events.find(
-            (event): event is Extract<GameEvent, { type: "planetChosen" }> =>
-              event.type === "planetChosen",
-          );
-          if (chosen !== undefined) chosenPlanetId = chosen.planetId;
-          if (!commit(result)) return;
-        },
+        onSubmitPlanet: (planetId, evidenceIds) =>
+          dispatchRun({ type: "choosePlanet", planetId, evidenceIds }),
         onContinue: (customPlanetName) => {
-          enterSurface(chosenPlanetId ?? "planet-c", customPlanetName);
+          enterSurface(runState.chosenPlanetId ?? "planet-c", customPlanetName);
         },
       }),
     );
@@ -638,7 +627,6 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   function finishSurface(customPlanetName: string | null): void {
     if (frozen || !surveyActive) return;
     surveyActive = false;
-    surfaceDone = true;
     scene.setSurfaceInput(0, 0);
     scene.stopSurfaceSurvey();
     if (surfaceSurvey !== null) {
@@ -650,12 +638,12 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       orbitPanel = null;
     }
     if (surfaceLayer !== null) surfaceLayer.replaceChildren();
-    const baseLabel = planetLabelOf(chosenPlanetId);
+    const baseLabel = planetLabelOf(runState.chosenPlanetId);
     const safeName = sanitizePlanetName(customPlanetName);
     lastCustomName = safeName;
     planetArchiveLabel =
       safeName === null ? baseLabel : `${baseLabel} ·「${safeName}」`;
-    persistProgress();
+    dispatchRun({ type: "completeSurface" });
     sound.setAtmosphere(currentEnvironment ?? "candidatePlanet");
     sound.playSolved();
     setMode("story");
@@ -668,6 +656,12 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
    */
   function enterSurface(planetId: string, initialName: string | null): void {
     if (frozen || surveyActive) return;
+    if (runState.survey === "pending") {
+      const entered = dispatchRun({ type: "enterSurface" }, { skipPersist: true });
+      if (!entered.ok) return;
+    } else if (runState.survey !== "inProgress") {
+      return;
+    }
     surveyActive = true;
     clearPuzzle();
     setMode("surface");
@@ -704,21 +698,26 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     });
   }
 
-  function syncPuzzle(id: string): void {
-    if (id === PUZZLE1_ID && !state.puzzle1Solved) {
+  function syncPhaseUi(): void {
+    const phase = derivePhase(runState);
+    if (phase === "puzzle1") {
       showPuzzle1();
       return;
     }
-    if (id === PUZZLE2_ID && !puzzle2Done) {
+    if (phase === "puzzle2") {
       showPuzzle2();
       return;
     }
-    if (id === PUZZLE3_ID && !puzzle3Done) {
+    if (phase === "puzzle3") {
       showPuzzle3();
       return;
     }
-    if (id === PUZZLE4_ID && !puzzle4Done) {
+    if (phase === "puzzle4") {
       showPuzzle4();
+      return;
+    }
+    if (phase === "finalChoice") {
+      showFinalChoice();
       return;
     }
     clearPuzzle();
@@ -734,17 +733,22 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   };
 
   const handleFlightFuel = (deltaKms: number): void => {
-    if (frozen) return;
-    if (!dispatch({ type: "flightThrust", fuelKms: deltaKms })) {
+    if (frozen || activeFlightLeg === null) return;
+    const res = dispatchRun(
+      { type: "flightThrust", leg: activeFlightLeg, fuelKms: deltaKms },
+      { skipPersist: true },
+    );
+    if (!res.ok || res.state.end.kind !== "playing") {
       sound.setThrust(false);
       scene.stopFlight();
     }
   };
 
   const handleAsteroid = (): void => {
-    if (frozen) return;
+    if (frozen || activeFlightLeg === null) return;
     sound.playImpact();
-    if (!dispatch({ type: "asteroidHit" })) {
+    const res = dispatchRun({ type: "asteroidHit", leg: activeFlightLeg }, { skipPersist: true });
+    if (!res.ok || res.state.end.kind !== "playing") {
       sound.setThrust(false);
       scene.stopFlight();
     }
@@ -815,20 +819,13 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   };
 
   const exportSaveToJson = (): void => {
+    const loaded = loadRunArchive();
     const payload = {
       exportedAt: new Date().toISOString(),
       settings: appSettings,
-      run: loadSavedRun(LINE_GROUP_COUNT),
+      archive: loaded.kind === "ok" ? loaded.saved : runState,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "starfield-narrative-save.json";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJsonText("starfield-narrative-save.json", JSON.stringify(payload, null, 2));
   };
 
   const settingsModal = createSettingsModal({
@@ -843,7 +840,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     },
     onResetRun: () => {
       sound.playClick();
-      clearSavedRun();
+      clearRunArchives();
       restart();
     },
     onClose: () => {
@@ -983,25 +980,9 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     settingsModal.open();
   });
 
-  const launchFlight = (leg: "toWell" | "toPlanet"): void => {
+  const startFlightVisual = (leg: FlightLeg): void => {
     if (frozen || flying) return;
-    if (leg === "toWell") {
-      if (!burn("escape")) return;
-      if (!burn("approachWell")) return;
-    } else {
-      if (!dispatch({ type: "resupply" })) return;
-      if (!burn("departWell")) return;
-      for (let index = 0; index < CORRECTION_COUNT; index += 1) {
-        if (!burn("correction")) return;
-      }
-      const ending = resolveEnding(state);
-      if (ending !== "choice") {
-        showDeath(ending);
-        return;
-      }
-    }
-
-    pendingFlight = null;
+    activeFlightLeg = leg;
     flying = true;
     setMode("flight");
     scene.setEnvironment("starfield");
@@ -1010,28 +991,33 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     scene.startFlight(leg, () => {
       if (frozen) return;
       flying = false;
+      activeFlightLeg = null;
       sound.setThrust(false);
       setMode("story");
       const nextEnv = leg === "toWell" ? "blackHole" : "candidatePlanet";
       scene.setEnvironment(nextEnv);
       sound.setAtmosphere(nextEnv);
-      player.next();
+      dispatchRun({ type: "completeFlight", leg });
     });
   };
 
-  const handleFinalChoice = (choice: FinalChoiceValue): void => {
-    frozen = true;
-    clearPuzzle();
-    if (choice === "third") {
-      const result = applyAction(state, { type: "finalChoice", option: "send" });
-      setState(result.state);
-      showFinalEnding("third");
+  const launchFlight = (leg: FlightLeg): void => {
+    if (frozen || flying) return;
+    // 若存档已处于 inFlight（刷新恢复场景），绝不重复调用 beginFlight 扣费或补给
+    if (runState.flights[leg] === "pending") {
+      const res = dispatchRun({ type: "beginFlight", leg });
+      if (!res.ok || res.state.end.kind !== "playing") return;
+    } else if (runState.flights[leg] !== "inFlight") {
       return;
     }
-    const option = choice === "send" ? "send" : "keep";
-    const result = applyAction(state, { type: "finalChoice", option });
-    setState(result.state);
-    showFinalEnding(choice === "send" ? "settle" : "solo");
+    startFlightVisual(leg);
+  };
+
+  const handleFinalChoice = (choice: FinalChoice): void => {
+    const res = dispatchRun({ type: "chooseFinal", choice });
+    if (!res.ok) {
+      hintEl.textContent = "当前状态无法执行该选择。";
+    }
   };
 
   const showFinalChoice = (): void => {
@@ -1039,13 +1025,39 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     setMode("choice");
     puzzleEl.replaceChildren(
       createFinalChoicePanel({
-        state,
+        state: runState.game,
         canUseAiForecast,
         onAiForecastUsed: consumeAiForecast,
         onChoose: handleFinalChoice,
         planetArchiveLabel,
       }),
     );
+  };
+
+  const pendingFlightLeg = (): FlightLeg | null => {
+    const phase = derivePhase(runState);
+    if (phase === "flightToWell") return "toWell";
+    if (phase === "flightToPlanet") return "toPlanet";
+    return null;
+  };
+
+  const resumeInProgressActivity = (): void => {
+    if (frozen || titleOpen) return;
+    const phase = derivePhase(runState);
+    if (phase === "flightToWell" && runState.flights.toWell === "inFlight") {
+      startFlightVisual("toWell");
+      return;
+    }
+    if (phase === "flightToPlanet" && runState.flights.toPlanet === "inFlight") {
+      startFlightVisual("toPlanet");
+      return;
+    }
+    if (
+      (phase === "surfacePending" || phase === "surface") &&
+      runState.chosenPlanetId !== null
+    ) {
+      enterSurface(runState.chosenPlanetId, lastCustomName);
+    }
   };
 
   const handlePlayerChange = (change: PlayerChange): void => {
@@ -1065,31 +1077,20 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     if (change.line.id !== renderedId) {
       renderedId = change.line.id;
       applyEnvironmentFor(change.line.id);
-
-      if (change.line.id === ESCAPE_ENTRY_ID) pendingFlight = "toWell";
-      if (change.line.id === ACT2_EXIT_ID) pendingFlight = "toPlanet";
-
-      syncPuzzle(change.line.id);
+      syncPhaseUi();
       if (frozen) return;
-
-      if (change.line.id === CHOICE_ID) {
-        const ending = resolveEnding(state);
-        if (ending !== "choice") {
-          showDeath(ending);
-          return;
-        }
-        showFinalChoice();
-        persistProgress();
-        return;
-      }
     }
 
+    const flightLeg = pendingFlightLeg();
     if (activePuzzle === "choice") {
       hintEl.textContent = "在下方做出最终抉择。";
     } else if (activePuzzle !== null) {
       hintEl.textContent = "先完成当前判读。";
-    } else if (pendingFlight !== null) {
-      hintEl.textContent = "按空格或点击，启航。";
+    } else if (flightLeg !== null) {
+      hintEl.textContent =
+        runState.flights[flightLeg] === "inFlight"
+          ? "起航费用已结算，按空格或点击继续航行。"
+          : "按空格或点击，启航。";
     } else {
       hintEl.textContent = change.atEnd ? "本幕完" : "点击屏幕或按空格继续";
     }
@@ -1104,9 +1105,35 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     player.onChange(handlePlayerChange);
   };
 
+  let archiveWarning: TitleArchiveWarning | undefined;
+  if (
+    archiveLoad.kind === "legacyAmbiguous" ||
+    archiveLoad.kind === "unsupportedVersion" ||
+    archiveLoad.kind === "corrupted"
+  ) {
+    const rawBackup = archiveLoad.rawJson ?? "";
+    const message =
+      archiveLoad.kind === "legacyAmbiguous"
+        ? `检测到旧版起航节点存档（${archiveLoad.reason}）。已保留原档不做猜测，请先导出备份，再按初始资源重新开始整局。`
+        : archiveLoad.kind === "unsupportedVersion"
+          ? `检测到不支持的存档版本（v${String(archiveLoad.version)}）。已保留原档，可导出后按初始资源重新开始。`
+          : `检测到无法通过一致性核验的存档（${archiveLoad.reason}）。已保留原档，可导出后按初始资源重新开始。`;
+    archiveWarning = {
+      message,
+      onExportRaw: () => {
+        sound.playClick();
+        downloadJsonText(
+          "starfield-raw-archive-backup.json",
+          rawBackup.length > 0 ? rawBackup : "{}",
+        );
+      },
+    };
+  }
+
   if (showTitle) {
     title = createTitleScreen({
-      hasSave: savedRun !== null,
+      hasSave: savedV2 !== null,
+      archiveWarning,
       preQuizLabel: preQuizButtonLabel(),
       onOpenPreQuiz: () => {
         sound.playClick();
@@ -1117,7 +1144,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         void openCodexModal();
       },
       onStart: () => {
-        if (savedRun === null) {
+        if (savedV2 === null && archiveWarning === undefined) {
           // 无存档：直接揭开封面进入第一句，避免重建 WebGL 造成黑闪。
           titleOpen = false;
           title?.destroy();
@@ -1127,7 +1154,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
           bindPlayerChange();
           return;
         }
-        clearSavedRun();
+        clearRunArchives();
         restart();
       },
       onContinue: () => {
@@ -1137,14 +1164,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         shell.style.visibility = "";
         shell.removeAttribute("inert");
         bindPlayerChange();
-        if (
-          renderedId === PUZZLE4_ID &&
-          puzzle4Done &&
-          !surfaceDone &&
-          chosenPlanetId !== null
-        ) {
-          enterSurface(chosenPlanetId, lastCustomName);
-        }
+        resumeInProgressActivity();
       },
     });
     // 封面期间压住正文界面，但保留 3D 星野作活背景；驾驶舱保持静置。
@@ -1154,6 +1174,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     scene.setEnvironment("starfield");
   } else {
     bindPlayerChange();
+    resumeInProgressActivity();
   }
 
   const advance = (): void => {
@@ -1164,11 +1185,17 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       return;
     }
     if (activePuzzle !== null) return;
-    if (pendingFlight !== null) {
-      launchFlight(pendingFlight);
+    const leg = pendingFlightLeg();
+    if (leg !== null) {
+      launchFlight(leg);
       return;
     }
-    player.next();
+    const phase = derivePhase(runState);
+    if ((phase === "surfacePending" || phase === "surface") && runState.chosenPlanetId !== null) {
+      enterSurface(runState.chosenPlanetId, lastCustomName);
+      return;
+    }
+    dispatchRun({ type: "advanceStory" });
   };
 
   stage.addEventListener("click", advance);
@@ -1255,6 +1282,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     disposed = true;
     typewriter.destroy();
     dismissQualityToast();
+    dismissSaveToast();
     settingsModal.destroy();
     quizModal?.destroy();
     reportModal?.destroy();
@@ -1306,7 +1334,7 @@ function renderFatalRecovery(): void {
   button.className = "fatal-recovery-button";
   button.textContent = "清空存档并重试";
   button.addEventListener("click", () => {
-    clearSavedRun();
+    clearRunArchives();
     window.location.reload();
   });
 

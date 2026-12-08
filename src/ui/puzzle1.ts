@@ -1,13 +1,9 @@
 import { STAR_MISCLASS_FUEL_COST_KMS } from "../config/balance";
-import { applyAction } from "../game/reducer";
 import { STARS, type StarFixture } from "../game/puzzles/fixtures";
-import type { GameEvent, GameState } from "../game/types";
-
-export type PuzzleResult = { state: GameState; events: GameEvent[] };
+import type { RunActionResult } from "../game/run";
 
 export type Puzzle1Options = {
-  getState: () => GameState;
-  onResult: (result: PuzzleResult) => void;
+  onSubmitStar: (starId: string) => RunActionResult;
   /** 玩家看完复述后主动收起操作台；不传则保持旧行为。 */
   onContinue?: () => void;
 };
@@ -121,7 +117,8 @@ export function createPuzzle1(options: Puzzle1Options): HTMLElement {
       event.stopPropagation();
       if (locked) return;
 
-      const result = applyAction(options.getState(), { type: "chooseStar", starId: star.id });
+      const result = options.onSubmitStar(star.id);
+      if (!result.ok) return;
       const confirmed = result.events.some((item) => item.type === "starConfirmed");
       if (confirmed) {
         locked = true;
@@ -135,12 +132,11 @@ export function createPuzzle1(options: Puzzle1Options): HTMLElement {
         restate.hidden = false;
         continueButton.hidden = false;
       } else {
-        // 先解释、再惩罚、再重试：这里的燃料扣减由 reducer 执行
+        // 先解释、再惩罚、再重试：这里的燃料扣减由领域层执行
         card.disabled = true;
         card.classList.add("is-dimmed");
         feedback.textContent = describeMismatch(star);
       }
-      options.onResult(result);
     });
 
     cardButtons.push(card);

@@ -1,17 +1,13 @@
 import { PUZZLE4_EVIDENCE_TOTAL } from "../config/balance";
-import { applyAction } from "../game/reducer";
 import type { EvidenceId } from "../game/puzzles/planetChoice";
 import { PLANETS, STARS, type PlanetFixture } from "../game/puzzles/fixtures";
-import type { GameEvent, GameState } from "../game/types";
+import type { RunActionResult, RunEvent } from "../game/run";
 import { R_SUN_M } from "../physics/constants";
 import { transitDepth } from "../physics/transit";
 import { sanitizePlanetName } from "./sanitize";
 
-export type PuzzleResult = { state: GameState; events: GameEvent[] };
-
 export type Puzzle4Options = {
-  getState: () => GameState;
-  onResult: (result: PuzzleResult) => void;
+  onSubmitPlanet: (planetId: string, evidenceIds: readonly string[]) => RunActionResult;
   /** 提交并登记暂定名后继续；留空时传 null。 */
   onContinue?: (customPlanetName: string | null) => void;
 };
@@ -43,11 +39,11 @@ function formatDepthPercent(percent: number): string {
   return percent >= 1 ? percent.toFixed(3) : percent.toFixed(4);
 }
 
-function findEvent<T extends GameEvent["type"]>(
-  events: readonly GameEvent[],
+function findEvent<T extends RunEvent["type"]>(
+  events: readonly RunEvent[],
   type: T,
-): Extract<GameEvent, { type: T }> | undefined {
-  return events.find((event): event is Extract<GameEvent, { type: T }> => event.type === type);
+): Extract<RunEvent, { type: T }> | undefined {
+  return events.find((event): event is Extract<RunEvent, { type: T }> => event.type === type);
 }
 
 /** 光变曲线：每图各自放大，纵轴量程与放大倍率写在图下，绝不隐去比例。 */
@@ -235,11 +231,8 @@ export function createPuzzle4(options: Puzzle4Options): HTMLElement {
       .filter((input) => input.checked)
       .map((input) => input.value);
 
-    const result = applyAction(options.getState(), {
-      type: "choosePlanet",
-      planetId: selectedPlanetId,
-      evidenceIds,
-    });
+    const result = options.onSubmitPlanet(selectedPlanetId, evidenceIds);
+    if (!result.ok) return;
 
     locked = true;
     for (const button of planetButtons) button.disabled = true;
@@ -283,8 +276,6 @@ export function createPuzzle4(options: Puzzle4Options): HTMLElement {
     submittedView = view;
     nameInput.placeholder = `留空沿用编目 ${view.planet.label}`;
     namingRow.hidden = false;
-
-    options.onResult(result);
   });
 
   for (const [planetIndex, view] of planetViews.entries()) {
