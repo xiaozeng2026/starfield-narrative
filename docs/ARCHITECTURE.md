@@ -1,8 +1,8 @@
 # 星空科普剧情版 · 系统架构
 
 > 版本：v1.1.0  
-> 统计日期：2026-12-06  
-> 本轮更新：2026-12-06（R1 燃料结算整改）。测试、构建、预算与行数均于当日重新执行或重新扫描；历史基线数字不再混入本节。  
+> 统计日期：2026-12-08  
+> 本轮更新：2026-12-08（R4 正式接入 `RunState`、R5 规范存档 `sfs:v2` 与 `src/scene3d/` 第一批拆分及 `canvas2dFallback` 按需分包）。测试、构建、预算与行数均于当日重新执行或重新扫描；历史基线数字不再混入本节。  
 > 扫描口径：仓库内 `.ts` / `.js` / `.mjs` / `.css` / `.html` / `.json` / `.md` / `.yml` / `.svg` / `.webmanifest` 文本文件，排除 `node_modules/`、`dist/`、`.git/`、截图缓存；行数为文件物理行数（含空行）。本文档自身不计入统计。  
 > 指标口径：全部来自本机实跑 `npm run verify`（`npm test && npm run build && npm run check:budget`）的真实输出，未写入任何估算值。
 
@@ -16,7 +16,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：非首屏弹窗按需动态分包后，业务主入口在预算门禁中实测 70.65 kB gzip，主样式 7.87 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 73.30 kB gzip，主样式 7.87 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -30,7 +30,7 @@ UI 层是唯一的组合根：它可以直接调用物理、状态机、场景�
 这样做的直接收益：
 
 - 可以在 Node / Vitest 中直接跑纯函数测试，不需要浏览器、WebGL 或 DOM 桩。
-- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-06 本次实测为 32 个测试文件、192 项测试全部在 Node 环境通过。
+- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-08 本次实测为 35 个测试文件、324 项测试全部在 Node 环境通过。
 - 3D 场景或 Canvas 2D 降级只消费状态，不参与“事实计算”，避免渲染层反过来改写科学结论。
 
 `src/physics/` 内部只依赖自己的常数文件；`src/game/` 依赖 `src/config/`、`src/physics/` 与自身类型；`src/ui/` 才把它们组合起来。
@@ -104,7 +104,7 @@ flowchart TB
   end
 
   subgraph L5["⑤ 感官引擎层 · src/scene3d + src/audio"]
-    E1["index.ts<br/>Three.js 控制器 + Canvas 2D 降级"]
+    E1["index.ts / sceneShared / overlays<br/>Three.js 控制器 + 按需 canvas2dFallback"]
     E2["cockpit / environments / starfield / nebula"]
     E3["flight / surface / quality / cinemaPass"]
     E4["soundEngine.ts<br/>Web Audio 程序化声景"]
@@ -161,9 +161,9 @@ sequenceDiagram
   actor P as "玩家"
   participant APP as "app.ts · 交互编排"
   participant PL as "player / 谜题组件"
-  participant RD as "reducer.ts · 不可变状态机"
+  participant RD as "game/run · applyRunAction"
   participant PH as "src/physics · 纯函数复算"
-  participant ST as "storage.ts · sfs:v1"
+  participant ST as "runStorage.ts · sfs:v2"
   participant SC as "scene3d · 3D / 2D"
   participant AU as "soundEngine"
   participant WD as "低帧看门狗"
@@ -179,16 +179,17 @@ sequenceDiagram
   APP->>APP: renderText + typewriter.play()
   APP->>SC: setEnvironment(按节点)
   APP->>AU: setAtmosphere(按环境)
-  APP->>ST: saveSavedRun(state)（稳定节点）
-  ST->>ST: validateSavedRun → 白名单 / 区间 / 原型污染检查
-  ST-->>APP: 成功写入或静默清槽
+  APP->>ST: saveRunArchive(snapshot)（稳定节点）
+  ST->>ST: 原型污染 / 白名单 / validateRunState 检查
+  ST-->>APP: ok 或 write-failed 顶部提示
 
   P->>PL: 提交谜题答案
-  PL-->>APP: PuzzleResult
-  APP->>RD: applyAction(state, action)
+  PL-->>APP: RunActionResult
+  APP->>RD: dispatchRun(action)
   RD->>PH: spectralClass / elapsedMonthsFar / habitableZone 等
   PH-->>RD: 复算数值
-  RD-->>APP: 新 state + events
+  RD-->>APP: 新 RunState + events
+  APP->>APP: 检查 end.kind / player.setNodeId
   APP->>SC: 更新环境 / 飞行 / EVA
   APP->>AU: setThrust / playSolved / playImpact
   APP->>ST: 持久化稳定节点
@@ -212,7 +213,7 @@ sequenceDiagram
 关键防线：
 
 - 任何回调中停飞、停 EVA、切后台，都先打断后续派发；`flight.ts` 在油耗与碰撞回调后再次检查 `active`。
-- 存档不是 `JSON.parse(...) as SavedRun`，而是逐字段白名单校验；失败时静默清空 `sfs:v1` 并重开。
+- 存档不是 `JSON.parse(...) as SavedRun`，而是 `sfs:v2` 原型污染、白名单与 `validateRunState` 校验；`sfs:v1` 起航节点歧义、损坏或版本不支持时保留原档并提供原始 JSON 导出，不猜测、不静默清档。
 - 画质降档只改 DPR、Bloom、微尘与流星可见性，不重建场景、不丢当前剧情或飞行状态。
 
 ---
@@ -278,13 +279,13 @@ flowchart TD
 | `package.json` | 21 | 版本 1.1.0、脚本、唯一运行时依赖 `three` |
 | `tsconfig.json` | 14 | TypeScript 严格模式配置 |
 | `vite.config.ts` | 34 | `base: "./"`、three vendor 分包 |
-| `CHANGELOG.md` | 32 | v1.0.0 → v1.1.0 变更记录 |
+| `CHANGELOG.md` | 43 | v1.0.0 → v1.2.0-rc 变更记录 |
 | `README.md` | 100 | 评委入口文档：项目动机、3 张实机画面、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
 | `SPEC.md` | 431 | 需求规格与验收标准 |
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
 | `TRAE-提示词手册.md` | 497 | 协作提示词手册 |
-| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 24,594 行的源码统计） |
+| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入源码行数统计） |
 
 ### 5.2 学术事实层 `docs/`
 
@@ -315,9 +316,9 @@ flowchart TD
 | `src/physics/spectralClass.ts` | 32 | 光谱型分档 |
 | `src/physics/habitableZone.ts` | 19 | 宜居带按光度平方根缩放 |
 | `src/physics/transit.ts` | 54 | 凌星深度、半径比、轨道周期 |
-| `src/physics/gravityAssist.ts` | 18 | 引力弹弓 Δv |
+| `src/physics/gravityAssist.ts` | 23 | 引力弹弓 Δv（含边界校验与防溢出） |
 | `src/physics/schwarzschild.ts` | 11 | 史瓦西半径 |
-| `src/physics/timeDilation.ts` | 24 | 远近观者时间换算 |
+| `src/physics/timeDilation.ts` | 39 | 远近观者时间换算（含有限值与负时长校验） |
 | `src/physics/tidal.ts` | 23 | 潮汐加速度 |
 | `src/physics/surfaceGravity.ts` | 39 | 表面重力与平均密度 |
 | `src/physics/constants.test.ts` | 44 | 常数与单位测试 |
@@ -326,9 +327,9 @@ flowchart TD
 | `src/physics/spectralClass.test.ts` | 32 | 光谱型测试 |
 | `src/physics/habitableZone.test.ts` | 28 | 宜居带测试 |
 | `src/physics/transit.test.ts` | 69 | 凌星与周期测试 |
-| `src/physics/gravityAssist.test.ts` | 42 | 弹弓测试 |
+| `src/physics/gravityAssist.test.ts` | 102 | 弹弓公式与输入边界测试 |
 | `src/physics/schwarzschild.test.ts` | 18 | 史瓦西半径测试 |
-| `src/physics/timeDilation.test.ts` | 34 | 时间膨胀测试 |
+| `src/physics/timeDilation.test.ts` | 86 | 时间膨胀公式与边界测试 |
 | `src/physics/tidal.test.ts` | 51 | 潮汐测试 |
 | `src/physics/surfaceGravity.test.ts` | 90 | 表面重力与密度测试 |
 
@@ -347,7 +348,7 @@ flowchart TD
 | `content/fill.test.ts` | 42 | 模板填充测试 |
 | `src/game/types.ts` | 87 | 状态、动作、事件、结局类型 |
 | `src/game/state.ts` | 19 | 单局初始状态 |
-| `src/game/reducer.ts` | 112 | 不可变状态转移与谜题结算入口 |
+| `src/game/reducer.ts` | 128 | 不可变状态转移与谜题结算入口（含领域抉择校验） |
 | `src/game/resolve.ts` | 43 | 硬结局判定与第三选项解锁 |
 | `src/game/puzzles/fixtures.ts` | 99 | 恒星、行星与候选行星构造数据 |
 | `src/game/puzzles/spectrum.ts` | 35 | 谜题 1 光谱定星结算 |
@@ -355,7 +356,7 @@ flowchart TD
 | `src/game/puzzles/dive.ts` | 77 | 谜题 3 下潜档位结算 |
 | `src/game/puzzles/planetChoice.ts` | 74 | 谜题 4 候选行星判读结算 |
 | `src/game/state.test.ts` | 16 | 初始状态测试 |
-| `src/game/reducer.test.ts` | 115 | 状态机转移测试 |
+| `src/game/reducer.test.ts` | 227 | 状态机转移与领域校验测试 |
 | `src/game/resolve.test.ts` | 93 | 结局判定测试 |
 | `src/game/puzzles/spectrum.test.ts` | 54 | 光谱谜题测试 |
 | `src/game/puzzles/slingshot.test.ts` | 49 | 弹弓谜题测试 |
@@ -365,23 +366,33 @@ flowchart TD
 | `src/game/quiz.ts` | 305 | 航前 / 航后科普认知题库与纯函数评估、独立存储解析 |
 | `src/game/quiz.test.ts` | 94 | 题库口径、评分与存储解析测试 |
 | `src/game/fullFlow.test.ts` | 143 | 全链路状态机回归 |
+| `src/game/run/index.ts` | 45 | `src/game/run/` 领域模块统一导出入口 |
+| `src/game/run/types.ts` | 145 | 17 节点、飞行/勘测/下潜/结束态与 `RunEvent` 类型 |
+| `src/game/run/state.ts` | 93 | 初始 `RunState`、节点下标与阶段推导 |
+| `src/game/run/validate.ts` | 531 | 资源、节点、飞行、下潜、勘测、结束态一致性检查 |
+| `src/game/run/actions.ts` | 433 | 统一 `applyRunAction` 动作入口与结束态防护 |
+| `src/game/run/constants.ts` | 12 | 推演配额与第二段 correction 流程常量 |
+| `src/game/run/run.test.ts` | 527 | 初始状态、阶段推导与一致性检查测试 |
+| `src/game/run/applyRunAction.test.ts` | 817 | 全流程动作、原子飞行、勘测与结束态拒绝测试 |
 
 ### 5.5 交互编排与安全层 `src/ui/`
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/ui/app.ts` | 1427 | 唯一组合根：封面、推进、谜题、飞行、EVA、存档、设置、音效与动态弹窗懒加载接线 |
-| `src/ui/titleScreen.ts` | 198 | 开场封面、继续/开始、科学口径抽屉 |
-| `src/ui/player.ts` | 99 | 叙事行游标与深度切换 |
+| `src/ui/app.ts` | 1455 | 唯一组合根：封面、推进、谜题、飞行、EVA、存档、设置、音效与动态弹窗懒加载接线 |
+| `src/ui/titleScreen.ts` | 232 | 开场封面、继续/开始、科学口径抽屉、旧档警告与原始 JSON 导出 |
+| `src/ui/player.ts` | 109 | 叙事行游标、深度切换与 `setNodeId` |
 | `src/ui/typewriter.ts` | 107 | 逐字播放、`onTick`、瞬时全文 |
-| `src/ui/puzzle1.ts` | 152 | 光谱定星交互 |
-| `src/ui/puzzle2.ts` | 128 | 引力弹弓交互 |
-| `src/ui/puzzle3.ts` | 363 | 时间膨胀下潜交互 |
-| `src/ui/puzzle4.ts` | 380 | 凌星与大气判读交互 |
+| `src/ui/puzzle1.ts` | 148 | 光谱定星交互，经注入回调提交 |
+| `src/ui/puzzle2.ts` | 124 | 引力弹弓交互，经注入回调提交 |
+| `src/ui/puzzle3.ts` | 359 | 时间膨胀下潜交互，经注入回调提交 |
+| `src/ui/puzzle4.ts` | 371 | 凌星与大气判读交互，经注入回调提交 |
 | `src/ui/ending.ts` | 271 | 结局面板与最终抉择 |
 | `src/ui/resources.ts` | 133 | 燃料 / 时间 / 认知遥测 |
 | `src/ui/surfaceSurvey.ts` | 558 | EVA 站点面板、采样、轨道探针 |
-| `src/ui/storage.ts` | 268 | `sfs:v1` 单槽读写与严格校验 |
+| `src/ui/storage.ts` | 268 | 旧版 `sfs:v1` 原始读写兼容层 |
+| `src/ui/runStorage.ts` | 512 | `sfs:v2` 规范存档、跨字段校验、旧档迁移与原档导出 |
+| `src/ui/runStorage.test.ts` | 231 | 往返、拒绝、歧义迁移、原档保留与写入失败测试 |
 | `src/ui/settings.ts` | 341 | `sfs:settings:v1`、设置弹窗（含焦点陷阱）、导出与重开 |
 | `src/ui/focusTrap.ts` | 92 | 模态框无障碍焦点陷阱（Tab 循环锁定与关闭归还焦点） |
 | `src/ui/focusTrap.test.ts` | 26 | 焦点陷阱端点循环与越界拉回单元测试 |
@@ -399,7 +410,10 @@ flowchart TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/scene3d/index.ts` | 2696 | 场景控制器、WebGL 渲染循环、自阴影与后处理管线、2D 降级、上下文丢失续跑、低帧看门狗 |
+| `src/scene3d/index.ts` | 1280 | WebGL 场景控制器、自阴影与后处理管线、上下文丢失热切、低帧看门狗与按需降级调度 |
+| `src/scene3d/canvas2dFallback.ts` | 1113 | Canvas 2D 降级渲染器（零 `three` 依赖，动态按需分包；支持飞行与 EVA 续跑） |
+| `src/scene3d/overlays.ts` | 175 | 驾驶舱穹顶框与 EVA 宇航服头盔面罩 SVG 叠加层 |
+| `src/scene3d/sceneShared.ts` | 215 | 场景层共享类型、画布样式、尺寸测量、飞行输入桥接与控制器工厂 |
 | `src/scene3d/cinemaPass.ts` | 138 | 单 Pass 电影光学后处理：变形拉丝、暗部颗粒、暗角与边缘色散 |
 | `src/scene3d/cockpit.ts` | 1164 | 倒角驾驶舱外廓、`PCFShadowMap` 实时自阴影、动态天体光照与冷灰 PBR 内设 |
 | `src/scene3d/environments.ts` | 1319 | 恒星、行星、气态巨星旋涡、候选行星云影、冰尘环、黑洞与彗星 |
@@ -441,17 +455,17 @@ flowchart TD
 
 ### 6.1 当前实测指标（2026-12-08 重新执行）
 
-> 本节测试数、构建体积与预算数字来自 2026-12-08 本次 `npm run verify`（已完成 R1~R5 全量整改与 `RunState` / `sfs:v2` 正式接入）。
+> 本节测试数、构建体积与预算数字来自 2026-12-08 本次 `npm run verify`（已完成 R1~R5 全量整改、`RunState` / `sfs:v2` 正式接入与 `scene3d` 第一批按需拆包）。
 
 | 指标 | 实测值 | 来源 |
 |---|---:|---|
 | 测试文件 | 35 | `npm run verify` |
 | 测试项 | 324 | `npm run verify` |
-| 业务主包 gzip | 77.25 kB | `check-budget.mjs`（Node zlib；非首屏三弹窗按需拆包） |
-| 业务异步分包 gzip | 10.70 kB（3 chunks） | `check-budget.mjs`（Node zlib） |
+| 业务主包 gzip | 73.30 kB | `check-budget.mjs`（Node zlib；三弹窗与 `canvas2dFallback` 按需拆包） |
+| 业务异步分包 gzip | 16.15 kB（4 chunks） | `check-budget.mjs`（Node zlib） |
 | 主样式 gzip | 7.87 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
-| 构建体积（Vite 报告） | app 233.82 kB / gzip 79.42 kB；CSS 42.30 kB / gzip 8.09 kB；按需分包 quizModal 1.96 / codex 4.22 / missionReport 4.76 kB gzip | `npm run build` |
+| 构建体积（Vite 报告） | app 219.29 kB / gzip 75.37 kB；CSS 42.30 kB / gzip 8.09 kB；按需分包 quizModal 1.97 / codex 4.22 / missionReport 4.76 / canvas2dFallback 5.57 kB gzip | `npm run build` |
 | 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 
@@ -464,7 +478,7 @@ flowchart TD
 | 输入净化 | `src/ui/sanitize.ts` → `sanitizePlanetName` | 剔控制/零宽字符、收拢空白、按码点截断 |
 | 飞行回调重入 | `src/scene3d/flight.ts` | 停飞归零累加器；油耗/碰撞回调后立即检查 `active` |
 | 切后台突发 | `src/scene3d/index.ts` 的 `visibilitychange` / `blur` 处理 | 清空键盘、摇杆、拖拽与帧基线；大帧间隔不进入低帧窗口 |
-| WebGL 丢失 | `src/scene3d/index.ts` → `fallbackToCanvas2D` | 清理失效上下文、挂载 2D、恢复环境与下潜焦点、续跑飞行/EVA |
+| WebGL 丢失 | `src/scene3d/index.ts` → `fallbackToCanvas2D` | 清理失效上下文、动态加载 `canvas2dFallback.ts` 挂载 2D、恢复环境与下潜焦点、续跑飞行/EVA |
 | 低帧降档 | `src/scene3d/quality.ts`、`src/scene3d/index.ts` | 3 个 1 秒窗口 < 38 fps 自动降一档；每局最多一次；手动切档后尊重用户 |
 | 无音频环境 | `src/audio/soundEngine.ts` | 无 `AudioContext` 时所有方法空操作；隐私/配额异常静默 |
 | 隐私模式存储 | `src/ui/storage.ts`、`src/ui/settings.ts` | 读写全部 `try/catch`，失败不阻断剧情 |
@@ -476,5 +490,5 @@ flowchart TD
 ### 6.3 封板核对
 
 - 本文提到的全部源码路径均在磁盘存在。
-- 全部行数来自 2026-12-06 本机扫描输出；全部指标来自同日 `npm run verify` 真实输出。
+- 全部行数来自 2026-12-08 本机扫描输出；全部指标来自同日 `npm run verify` 真实输出。
 - `npm run verify` 退出码 0，无类型错误、无测试失败、预算门禁 PASS，未引入代码回归。

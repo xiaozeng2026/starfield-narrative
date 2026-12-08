@@ -84,11 +84,11 @@ flowchart LR
 |---|---|---|
 | 单元测试 | 35 个测试文件 / 324 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
-| 首屏业务主包（gzip） | `77.25 kB`（余量 `2.75 kB`） | ≤ `80 kB` |
-| 按需拆包（gzip） | `quizModal 1.96 kB`、`codex 4.22 kB`、`missionReport 4.76 kB`（合计 `10.70 kB`） | ≤ `25 kB`，打开弹窗时加载 |
+| 首屏业务主包（gzip） | `73.30 kB`（余量 `6.70 kB`） | ≤ `80 kB` |
+| 按需拆包（gzip） | `quizModal 1.97 kB`、`codex 4.22 kB`、`missionReport 4.76 kB`、`canvas2dFallback 5.57 kB`（合计 `16.15 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
 | 主样式（gzip） | `7.87 kB` | ≤ `15 kB`，无 `backdrop-filter` |
 | Three.js 分包（gzip） | `three-core 138.82 kB`、`three-addons 4.54 kB` | 独立 vendor 缓存 |
-| 浏览器实测 | `1280×800` 与 `375×812` 0 报错；飞行中途刷新续飞无重复扣油；4 弹窗支持 Tab 焦点循环 | 无控制台报错 |
+| 浏览器实测 | `1280×800` 0 控制台报错；WebGL2 路径零请求 `canvas2dFallback`；起航燃料 `1.2 km/s`，飞行中刷新后恢复 `1.2 km/s` 且停在 `06 / 17`；随后到达 `07 / 17` 并完成 `08 / 17` 引力弹弓结算（`0.8 → 2.3 km/s`） | 无控制台报错 |
 
 ## 已知边界
 

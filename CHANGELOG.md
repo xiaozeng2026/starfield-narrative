@@ -6,9 +6,10 @@
 - **R1 燃料结算口径一致**：弹弓与黑洞下潜事件区分标称省油、受上限截断后的实际到账增量与认知惩罚，界面展示与资源变化逐项可复算。
 - **R2 物理函数输入边界防护**：`gravityAssist.ts` 与 `timeDilation.ts` 补齐 `NaN` / `±Infinity` / 负时长校验及中间乘法防溢出，不改动任何物理公式。
 - **R3 最终抉择统一与领域校验**：统一最终选择为 `settle / solo / third`，由领域层直接校验阶段与第三结局解锁条件。
-- **R4 统一流程运行态正式接入**：`src/ui/app.ts` 与四个谜题组件全面切换至 `src/game/run/`（`RunState` + `applyRunAction`），正式 UI 零引用旧 `applyAction`；起航扣费/补给合并为原子 `beginFlight`，浏览器实测起航中途刷新续飞无重复扣油。
+- **R4 统一流程运行态正式接入**：`src/ui/app.ts` 与四个谜题组件全面切换至 `src/game/run/`（`RunState` + `applyRunAction`），正式 UI 零引用旧 `applyAction`；起航扣费/补给合并为原子 `beginFlight`，1280×800 浏览器实测起航燃料 `1.2 km/s`，飞行中刷新后恢复 `1.2 km/s` 且仍在 `06 / 17`，随后到达 `07 / 17` 并完成 `08 / 17` 引力弹弓结算（`0.8 → 2.3 km/s`），无控制台报错。
 - **R5 规范存档 `sfs:v2` 与旧档迁移**：新增 `src/ui/runStorage.ts`，基于 `validateRunState` 执行跨字段一致性校验；支持 `sfs:v1` 确定性迁移，飞行入口歧义档与损坏档保留原档并支持导出，写入失败给出非侵入提示。
-- **回归门禁**：全量单元测试增至 **35 个测试文件 / 324 项测试**，`npm run verify`（含 `77.25 kB < 80 kB` 预算门禁）全绿。
+- **场景层第一批拆分与 2D 降级按需分包**：从 `src/scene3d/index.ts`（`2,696 → 1,280` 行）抽离 `sceneShared.ts`、`overlays.ts` 与 `canvas2dFallback.ts`；WebGL 不可用或上下文丢失时再动态加载 `canvas2dFallback`（`5.57 kB gzip`），首屏业务主包由 `77.25 kB` 回落至 `73.30 kB gzip`（余量 `6.70 kB`），1280×800 WebGL2 浏览器实测零加载降级分包且无控制台报错。
+- **回归门禁**：全量单元测试增至 **35 个测试文件 / 324 项测试**，`npm run verify`（含 `73.30 kB < 80 kB` 首屏与 `16.15 kB < 25 kB` 异步分包双预算门禁）全绿。
 
 ## [1.1.0] - 2026-12-05
 
