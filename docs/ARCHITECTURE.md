@@ -1,7 +1,8 @@
 # 星空科普剧情版 · 系统架构
 
 > 版本：v1.1.0  
-> 统计日期：2026-12-05  
+> 统计日期：2026-12-06  
+> 本轮更新：2026-12-06（R1 燃料结算整改）。测试、构建、预算与行数均于当日重新执行或重新扫描；历史基线数字不再混入本节。  
 > 扫描口径：仓库内 `.ts` / `.js` / `.mjs` / `.css` / `.html` / `.json` / `.md` / `.yml` / `.svg` / `.webmanifest` 文本文件，排除 `node_modules/`、`dist/`、`.git/`、截图缓存；行数为文件物理行数（含空行）。本文档自身不计入统计。  
 > 指标口径：全部来自本机实跑 `npm run verify`（`npm test && npm run build && npm run check:budget`）的真实输出，未写入任何估算值。
 
@@ -15,7 +16,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：非首屏弹窗按需动态分包后，业务主入口在预算门禁中实测 70.31 kB gzip，主样式 7.87 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗按需动态分包后，业务主入口在预算门禁中实测 70.65 kB gzip，主样式 7.87 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -29,7 +30,7 @@ UI 层是唯一的组合根：它可以直接调用物理、状态机、场景�
 这样做的直接收益：
 
 - 可以在 Node / Vitest 中直接跑纯函数测试，不需要浏览器、WebGL 或 DOM 桩。
-- 物理复算与叙事分支可以脱离渲染独立验证；当前 31 个测试文件、181 项测试全部在 Node 环境通过。
+- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-06 本次实测为 32 个测试文件、192 项测试全部在 Node 环境通过。
 - 3D 场景或 Canvas 2D 降级只消费状态，不参与“事实计算”，避免渲染层反过来改写科学结论。
 
 `src/physics/` 内部只依赖自己的常数文件；`src/game/` 依赖 `src/config/`、`src/physics/` 与自身类型；`src/ui/` 才把它们组合起来。
@@ -283,7 +284,7 @@ flowchart TD
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
 | `TRAE-提示词手册.md` | 497 | 协作提示词手册 |
-| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 24,072 行的源码统计） |
+| `pnpm-lock.yaml` | 918 | 依赖锁定（不计入 24,594 行的源码统计） |
 
 ### 5.2 学术事实层 `docs/`
 
@@ -297,7 +298,8 @@ flowchart TD
 | `docs/physics/FC-03-时间膨胀.md` | 146 | 史瓦西半径、时间膨胀、潮汐事实卡 |
 | `docs/physics/FC-04-凌星法与大气光谱.md` | 157 | 凌星深度、开普勒定律、表面重力与生命信号事实卡 |
 | `docs/排期.md` | 67 | 项目阶段排期 |
-| `docs/DEFENSE-CARD.md` | 79 | 报名页 194 字简介、一页式科学边界答辩卡、90~120 秒演示脚本、高频追问与真机终核清单 |
+| `docs/整改方案-2026-12-06.md` | 203 | R1–R6 整改方案、证据口径与执行状态 |
+| `docs/DEFENSE-CARD.md` | 81 | 报名页 194 字简介、一页式科学边界答辩卡、90~120 秒演示脚本、高频追问与真机终核清单 |
 | `docs/screenshots/01-bridge-act1.png` | 538,378 B | 实机截图 1：第一幕驾驶舱、银河流星彗星与光谱定星 |
 | `docs/screenshots/02-blackhole-golden.png` | 330,945 B | 实机截图 2：第二幕黑洞暖金视界与船壳自阴影 |
 | `docs/screenshots/03-codex-science.png` | 161,046 B | 实机截图 3：天体图鉴实时现算与严格/近似/艺术三类徽章 |
@@ -343,14 +345,14 @@ flowchart TD
 | `content/endings.ts` | 23 | 6 个结局文本 |
 | `content/fill.ts` | 15 | 模板占位符填充 |
 | `content/fill.test.ts` | 42 | 模板填充测试 |
-| `src/game/types.ts` | 73 | 状态、动作、事件、结局类型 |
+| `src/game/types.ts` | 87 | 状态、动作、事件、结局类型 |
 | `src/game/state.ts` | 19 | 单局初始状态 |
 | `src/game/reducer.ts` | 112 | 不可变状态转移与谜题结算入口 |
 | `src/game/resolve.ts` | 43 | 硬结局判定与第三选项解锁 |
 | `src/game/puzzles/fixtures.ts` | 99 | 恒星、行星与候选行星构造数据 |
 | `src/game/puzzles/spectrum.ts` | 35 | 谜题 1 光谱定星结算 |
-| `src/game/puzzles/slingshot.ts` | 38 | 谜题 2 弹弓方向结算 |
-| `src/game/puzzles/dive.ts` | 54 | 谜题 3 下潜档位结算 |
+| `src/game/puzzles/slingshot.ts` | 51 | 谜题 2 弹弓方向结算 |
+| `src/game/puzzles/dive.ts` | 77 | 谜题 3 下潜档位结算 |
 | `src/game/puzzles/planetChoice.ts` | 74 | 谜题 4 候选行星判读结算 |
 | `src/game/state.test.ts` | 16 | 初始状态测试 |
 | `src/game/reducer.test.ts` | 115 | 状态机转移测试 |
@@ -358,6 +360,7 @@ flowchart TD
 | `src/game/puzzles/spectrum.test.ts` | 54 | 光谱谜题测试 |
 | `src/game/puzzles/slingshot.test.ts` | 49 | 弹弓谜题测试 |
 | `src/game/puzzles/dive.test.ts` | 94 | 下潜谜题测试 |
+| `src/game/puzzles/fuelSettlement.test.ts` | 229 | 燃料实际到账、上限截断与惩罚下限回归测试 |
 | `src/game/puzzles/planetChoice.test.ts` | 73 | 候选行星谜题测试 |
 | `src/game/quiz.ts` | 305 | 航前 / 航后科普认知题库与纯函数评估、独立存储解析 |
 | `src/game/quiz.test.ts` | 94 | 题库口径、评分与存储解析测试 |
@@ -372,8 +375,8 @@ flowchart TD
 | `src/ui/player.ts` | 99 | 叙事行游标与深度切换 |
 | `src/ui/typewriter.ts` | 107 | 逐字播放、`onTick`、瞬时全文 |
 | `src/ui/puzzle1.ts` | 152 | 光谱定星交互 |
-| `src/ui/puzzle2.ts` | 117 | 引力弹弓交互 |
-| `src/ui/puzzle3.ts` | 349 | 时间膨胀下潜交互 |
+| `src/ui/puzzle2.ts` | 128 | 引力弹弓交互 |
+| `src/ui/puzzle3.ts` | 363 | 时间膨胀下潜交互 |
 | `src/ui/puzzle4.ts` | 380 | 凌星与大气判读交互 |
 | `src/ui/ending.ts` | 271 | 结局面板与最终抉择 |
 | `src/ui/resources.ts` | 133 | 燃料 / 时间 / 认知遥测 |
@@ -436,25 +439,28 @@ flowchart TD
 
 ## 6. 工程防线与实测指标速查
 
-### 6.1 当前实测指标
+### 6.1 当前实测指标（2026-12-08 重新执行）
+
+> 本节测试数、构建体积与预算数字来自 2026-12-08 本次 `npm run verify`（已完成 R1~R5 全量整改与 `RunState` / `sfs:v2` 正式接入）。
 
 | 指标 | 实测值 | 来源 |
 |---|---:|---|
-| 测试文件 | 31 | `npm run verify` |
-| 测试项 | 181 | `npm run verify` |
-| 业务主包 gzip | 70.31 kB | `check-budget.mjs`（Node zlib；非首屏三弹窗按需拆包） |
+| 测试文件 | 35 | `npm run verify` |
+| 测试项 | 324 | `npm run verify` |
+| 业务主包 gzip | 77.25 kB | `check-budget.mjs`（Node zlib；非首屏三弹窗按需拆包） |
+| 业务异步分包 gzip | 10.70 kB（3 chunks） | `check-budget.mjs`（Node zlib） |
 | 主样式 gzip | 7.87 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
-| 构建体积（Vite 报告） | app 208.63 kB / gzip 72.27 kB；CSS 42.30 kB / gzip 8.09 kB；按需分包 quizModal 1.96 / codex 4.15 / missionReport 4.76 kB gzip | `npm run build` |
-| 预算上限 | 业务 80 kB、样式 15 kB | `scripts/check-budget.mjs` |
+| 构建体积（Vite 报告） | app 233.82 kB / gzip 79.42 kB；CSS 42.30 kB / gzip 8.09 kB；按需分包 quizModal 1.96 / codex 4.22 / missionReport 4.76 kB gzip | `npm run build` |
+| 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 
 ### 6.2 防线与源码入口
 
 | 防线 | 源码入口 | 行为 |
 |---|---|---|
-| 不可变状态机 | `src/game/reducer.ts`、`src/game/resolve.ts` | 所有状态转移返回新对象；硬结局按燃料→认知→时间顺序判定 |
-| 存档防篡改 | `src/ui/storage.ts` → `validateSavedRun` | 白名单字段、区间、`NaN/Infinity`、原型污染、伪造行星 id 全部拒收；损坏静默清槽 |
+| 统一流程状态机 | `src/game/run/`（`applyRunAction`、`validateRunState`） | 正式应用唯一领域提交入口；校验阶段、一次性谜题、起航/补给与结束态不变量 |
+| 规范存档与迁移 | `src/ui/runStorage.ts` → `loadRunArchive` / `saveRunArchive` | `sfs:v2` 跨字段一致性校验、`sfs:v1` 确定性迁移、歧义/损坏原档保留不猜测、写盘失败界面提示 |
 | 输入净化 | `src/ui/sanitize.ts` → `sanitizePlanetName` | 剔控制/零宽字符、收拢空白、按码点截断 |
 | 飞行回调重入 | `src/scene3d/flight.ts` | 停飞归零累加器；油耗/碰撞回调后立即检查 `active` |
 | 切后台突发 | `src/scene3d/index.ts` 的 `visibilitychange` / `blur` 处理 | 清空键盘、摇杆、拖拽与帧基线；大帧间隔不进入低帧窗口 |
@@ -470,5 +476,5 @@ flowchart TD
 ### 6.3 封板核对
 
 - 本文提到的全部源码路径均在磁盘存在。
-- 全部行数来自本机扫描输出；全部指标来自 `npm run verify` 真实输出。
+- 全部行数来自 2026-12-06 本机扫描输出；全部指标来自同日 `npm run verify` 真实输出。
 - `npm run verify` 退出码 0，无类型错误、无测试失败、预算门禁 PASS，未引入代码回归。

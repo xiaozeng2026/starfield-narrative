@@ -66,7 +66,7 @@ flowchart LR
   L4 --> L5["src/scene3d/ & src/audio/<br/>Three.js 场景 / 2D 降级<br/>Web Audio 程序化声景"]
 ```
 
-渲染层提供电影、均衡、省电三档画质，连续 3 秒低于 `38 fps` 会自动降档；WebGL 上下文丢失时自动切到 Canvas 2D 续跑当前飞行或 EVA。本地存档（`sfs:v1`、`sfs:quiz:v1`）做逐字段白名单校验和原型污染防护。完整文件清单见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+渲染层提供电影、均衡、省电三档画质，连续 3 秒低于 `38 fps` 会自动降档；WebGL 上下文丢失时自动切到 Canvas 2D 续跑当前飞行或 EVA。规范存档（`sfs:v2`，支持确定性迁移旧版 `sfs:v1`）与测验存档（`sfs:quiz:v1`）均做跨字段一致性校验、白名单字段检查与原型污染防护，写入失败会给出非侵入提示。完整文件清单见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
 ## 科学口径分级
 
@@ -82,13 +82,13 @@ flowchart LR
 
 | 项目 | 实测结果 | 门禁上限 |
 |---|---|---|
-| 单元测试 | 31 个测试文件 / 181 项全部通过 | 既有物理测试未修改 |
+| 单元测试 | 35 个测试文件 / 324 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
-| 首屏业务主包（gzip） | `70.31 kB`（余量 `9.69 kB`） | ≤ `80 kB` |
-| 按需拆包（gzip） | `quizModal 1.96 kB`、`codex 4.15 kB`、`missionReport 4.76 kB` | 打开对应弹窗时加载 |
+| 首屏业务主包（gzip） | `77.25 kB`（余量 `2.75 kB`） | ≤ `80 kB` |
+| 按需拆包（gzip） | `quizModal 1.96 kB`、`codex 4.22 kB`、`missionReport 4.76 kB`（合计 `10.70 kB`） | ≤ `25 kB`，打开弹窗时加载 |
 | 主样式（gzip） | `7.87 kB` | ≤ `15 kB`，无 `backdrop-filter` |
 | Three.js 分包（gzip） | `three-core 138.82 kB`、`three-addons 4.54 kB` | 独立 vendor 缓存 |
-| 浏览器实测 | `1280×800` 与 `375×812` 0 报错；4 弹窗支持 Tab 焦点循环与 Escape 归还 | 无控制台报错 |
+| 浏览器实测 | `1280×800` 与 `375×812` 0 报错；飞行中途刷新续飞无重复扣油；4 弹窗支持 Tab 焦点循环 | 无控制台报错 |
 
 ## 已知边界
 
