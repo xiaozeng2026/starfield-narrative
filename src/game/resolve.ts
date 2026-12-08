@@ -12,7 +12,7 @@ import type { Ending, GameState } from "./types";
  * 1 燃料 < 0.2 → "stalled"（滞留，硬失败）
  * 2 认知 < 20 → "blind"（失明）
  * 3 时间 ≤ 0 → "late"（迟到）
- * 4 以上都不中 → "choice"（进入最终抉择）
+ * 4 以上都不中 → "choice"（未触发硬失败；不代表已到达最终剧情节点）
  */
 export function resolveEnding(state: GameState): Ending {
   if (state.fuelKms < FUEL_FAIL_BELOW_KMS) {

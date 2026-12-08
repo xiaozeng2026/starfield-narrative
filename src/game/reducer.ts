@@ -12,6 +12,7 @@ import { settleDiveTier } from "./puzzles/dive";
 import { settlePlanetChoice } from "./puzzles/planetChoice";
 import { settleSlingSide } from "./puzzles/slingshot";
 import { settleStarChoice } from "./puzzles/spectrum";
+import { isThirdOptionUnlocked, resolveEnding } from "./resolve";
 import type { Action, BurnPhase, GameEvent, GameState } from "./types";
 
 const BURN_AMOUNTS_KMS: Record<BurnPhase, number> = {
@@ -100,11 +101,26 @@ export function applyAction(
     case "choosePlanet":
       return settlePlanetChoice(state, action.planetId, action.evidenceIds);
 
-    case "finalChoice":
+    case "chooseFinal": {
+      const choice = action.choice;
+      // 运行时也拒绝非法值：存档恢复或非 TS 调用可能绕过类型检查。
+      if (choice !== "settle" && choice !== "solo" && choice !== "third") {
+        throw new RangeError(`invalid final choice: ${String(choice)}`);
+      }
+      if (state.finalChoiceOption !== null) {
+        throw new Error("final choice already made");
+      }
+      if (resolveEnding(state) !== "choice") {
+        throw new Error("final choice is unavailable after a hard failure");
+      }
+      if (choice === "third" && !isThirdOptionUnlocked(state)) {
+        throw new Error("third option is locked");
+      }
       return {
-        state: { ...state, finalChoiceOption: action.option },
-        events: [{ type: "finalChoiceMade", option: action.option }],
+        state: { ...state, finalChoiceOption: choice },
+        events: [{ type: "finalChoiceMade", option: choice }],
       };
+    }
 
     default:
       throw new Error(`Action not implemented: ${action.type}`);

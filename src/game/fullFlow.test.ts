@@ -62,8 +62,8 @@ describe("全流程（从初值到结局判定）", () => {
     expect(isThirdOptionUnlocked(state)).toBe(true);
 
     // 11
-    act({ type: "finalChoice", option: "keep" });
-    expect(state.finalChoiceOption).toBe("keep");
+    act({ type: "chooseFinal", choice: "solo" });
+    expect(state.finalChoiceOption).toBe("solo");
 
     // 终值（无飞行基准）
     expect(state.fuelKms).toBeCloseTo(1.7, 6);

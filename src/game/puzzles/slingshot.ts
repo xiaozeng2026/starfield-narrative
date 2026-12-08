@@ -19,12 +19,25 @@ export function settleSlingSide(
   side: SlingSide,
 ): { state: GameState; events: GameEvent[] } {
   if (side === SLING_CORRECT_SIDE) {
+    const fuelBeforeKms = state.fuelKms;
+    const fuelAfterKms = Math.min(
+      fuelBeforeKms + SLING_FUEL_SAVED_KMS,
+      state.fuelCapKms,
+    );
+    const creditedKms = fuelAfterKms - fuelBeforeKms;
     return {
-      state: {
-        ...state,
-        fuelKms: Math.min(state.fuelKms + SLING_FUEL_SAVED_KMS, state.fuelCapKms),
-      },
-      events: [{ type: "fuelSaved", fuelKms: SLING_FUEL_SAVED_KMS }],
+      state: { ...state, fuelKms: fuelAfterKms },
+      events: [
+        // 保留标称语义；方向判断依赖它，满油时仍会发出该事件。
+        { type: "fuelSaved", fuelKms: SLING_FUEL_SAVED_KMS },
+        {
+          type: "fuelSettlement",
+          nominalKms: SLING_FUEL_SAVED_KMS,
+          creditedKms,
+          penaltyKms: 0,
+          netKms: creditedKms,
+        },
+      ],
     };
   }
 

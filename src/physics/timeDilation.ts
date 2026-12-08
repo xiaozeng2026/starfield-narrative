@@ -6,10 +6,17 @@
  * @returns 无量纲膨胀系数（远处流逝 / 本地固有时）
  */
 export function timeDilationFactor(rOverRs: number): number {
+  if (!Number.isFinite(rOverRs)) {
+    throw new RangeError("rOverRs must be a finite number");
+  }
   if (!(rOverRs > 1)) {
     throw new RangeError("rOverRs must be > 1 (outside the event horizon)");
   }
-  return 1 / Math.sqrt(1 - 1 / rOverRs);
+  const factor = 1 / Math.sqrt(1 - 1 / rOverRs);
+  if (!Number.isFinite(factor)) {
+    throw new RangeError("time dilation factor must be finite");
+  }
+  return factor;
 }
 
 /**
@@ -20,5 +27,13 @@ export function timeDilationFactor(rOverRs: number): number {
  * @returns 远处流逝时间，单位月
  */
 export function elapsedMonthsFar(localMonths: number, rOverRs: number): number {
-  return localMonths * timeDilationFactor(rOverRs);
+  if (!Number.isFinite(localMonths) || localMonths < 0) {
+    throw new RangeError("localMonths must be a finite non-negative number");
+  }
+  // 零时长也必须走距离校验，不能因为乘法结果为 0 而绕过 rOverRs 定义域。
+  const monthsFar = localMonths * timeDilationFactor(rOverRs);
+  if (!Number.isFinite(monthsFar)) {
+    throw new RangeError("elapsed months must be finite");
+  }
+  return monthsFar;
 }

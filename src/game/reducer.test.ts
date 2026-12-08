@@ -5,10 +5,11 @@ import {
   DIVE_TIERS,
   FUEL_CAP_BEFORE_RESUPPLY_KMS,
   FUEL_INITIAL_KMS,
+  PUZZLE4_EVIDENCE_TOTAL,
   TIME_INITIAL_YEARS,
 } from "../config/balance";
 import { applyAction } from "./reducer";
-import type { GameState } from "./types";
+import type { FinalChoice, GameState } from "./types";
 
 function makeState(overrides: Partial<GameState> = {}): GameState {
   return {
@@ -42,9 +43,120 @@ describe("applyAction chooseDiveTier（谜题 3）", () => {
   });
 
   it("未实现的动作 → 抛错，不静默忽略", () => {
-    expect(() => applyAction(makeState(), { type: "chooseFinal", choice: "settle" })).toThrow(
+    expect(() => applyAction(makeState(), { type: "advanceTime", years: 1 })).toThrow(
       /not implemented/,
     );
+  });
+});
+
+function choiceReadyState(overrides: Partial<GameState> = {}): GameState {
+  return makeState({
+    fuelKms: 2.0,
+    cognition: 80,
+    puzzle4EvidenceCorrectCount: PUZZLE4_EVIDENCE_TOTAL,
+    ...overrides,
+  });
+}
+
+describe("applyAction chooseFinal（最终抉择）", () => {
+  it("settle 准确写入状态并产生对应事件", () => {
+    const before = choiceReadyState();
+    const { state, events } = applyAction(before, { type: "chooseFinal", choice: "settle" });
+
+    expect(state.finalChoiceOption).toBe("settle");
+    expect(events).toContainEqual({ type: "finalChoiceMade", option: "settle" });
+    expect(before.finalChoiceOption).toBeNull();
+  });
+
+  it("solo 准确写入状态并产生对应事件", () => {
+    const { state, events } = applyAction(choiceReadyState(), {
+      type: "chooseFinal",
+      choice: "solo",
+    });
+
+    expect(state.finalChoiceOption).toBe("solo");
+    expect(events).toContainEqual({ type: "finalChoiceMade", option: "solo" });
+  });
+
+  it("third 满足全部解锁条件时允许", () => {
+    const { state, events } = applyAction(choiceReadyState(), {
+      type: "chooseFinal",
+      choice: "third",
+    });
+
+    expect(state.finalChoiceOption).toBe("third");
+    expect(events).toContainEqual({ type: "finalChoiceMade", option: "third" });
+  });
+
+  it("third 燃料不足 → 以解锁条件拒绝", () => {
+    expect(() =>
+      applyAction(choiceReadyState({ fuelKms: 0.5 }), { type: "chooseFinal", choice: "third" }),
+    ).toThrow(/third option is locked/);
+  });
+
+  it("third 认知不足 → 以解锁条件拒绝", () => {
+    expect(() =>
+      applyAction(choiceReadyState({ cognition: 30 }), { type: "chooseFinal", choice: "third" }),
+    ).toThrow(/third option is locked/);
+  });
+
+  it("third 证据不足 → 以解锁条件拒绝", () => {
+    expect(() =>
+      applyAction(choiceReadyState({ puzzle4EvidenceCorrectCount: 2 }), {
+        type: "chooseFinal",
+        choice: "third",
+      }),
+    ).toThrow(/third option is locked/);
+  });
+
+  it("三种硬失败状态下均拒绝最终选择", () => {
+    const hardFailures: GameState[] = [
+      choiceReadyState({ fuelKms: 0.1 }),
+      choiceReadyState({ cognition: 10 }),
+      choiceReadyState({ timeYears: 0 }),
+    ];
+    for (const state of hardFailures) {
+      expect(() => applyAction(state, { type: "chooseFinal", choice: "settle" })).toThrow(
+        /hard failure/,
+      );
+      expect(() => applyAction(state, { type: "chooseFinal", choice: "third" })).toThrow(
+        /hard failure/,
+      );
+    }
+  });
+
+  it("已作出最终选择后，重复提交不得改写选择", () => {
+    const before = choiceReadyState({ finalChoiceOption: "settle" });
+    const snapshot = { ...before };
+
+    expect(() => applyAction(before, { type: "chooseFinal", choice: "solo" })).toThrow(
+      /already made/,
+    );
+    expect(before).toEqual(snapshot);
+    expect(before.finalChoiceOption).toBe("settle");
+  });
+
+  it("非法选择值 → 抛 RangeError，状态不变", () => {
+    const before = choiceReadyState();
+    const snapshot = { ...before };
+    const invalid = "send" as unknown as FinalChoice;
+
+    expect(() => applyAction(before, { type: "chooseFinal", choice: invalid })).toThrow(RangeError);
+    expect(before).toEqual(snapshot);
+  });
+
+  it("成功与拒绝都不修改输入对象", () => {
+    const successInput = choiceReadyState();
+    const successSnapshot = { ...successInput };
+    applyAction(successInput, { type: "chooseFinal", choice: "settle" });
+    expect(successInput).toEqual(successSnapshot);
+
+    const rejectInput = choiceReadyState({ fuelKms: 0.5 });
+    const rejectSnapshot = { ...rejectInput };
+    expect(() =>
+      applyAction(rejectInput, { type: "chooseFinal", choice: "third" }),
+    ).toThrow(Error);
+    expect(rejectInput).toEqual(rejectSnapshot);
   });
 });
 

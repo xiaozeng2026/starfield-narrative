@@ -7,12 +7,17 @@
  * @returns 日心速度变化量，单位 km/s
  */
 export function gravityAssistDeltaVKms(vInfinityKms: number, deflectionDeg: number): number {
-  if (!(vInfinityKms >= 0)) {
-    throw new RangeError("vInfinityKms must be >= 0");
+  if (!Number.isFinite(vInfinityKms) || vInfinityKms < 0) {
+    throw new RangeError("vInfinityKms must be a finite number >= 0");
   }
-  if (!(deflectionDeg >= 0 && deflectionDeg <= 180)) {
-    throw new RangeError("deflectionDeg must be in [0, 180]");
+  if (!Number.isFinite(deflectionDeg) || deflectionDeg < 0 || deflectionDeg > 180) {
+    throw new RangeError("deflectionDeg must be a finite number in [0, 180]");
   }
   const deflectionRad = (deflectionDeg * Math.PI) / 180;
-  return 2 * vInfinityKms * Math.sin(deflectionRad / 2);
+  // 先算无量纲的 2 sin(δ/2)（≤ 2），再乘速度，避免 2 * v∞ 的中间溢出。
+  const deltaVKms = vInfinityKms * (2 * Math.sin(deflectionRad / 2));
+  if (!Number.isFinite(deltaVKms)) {
+    throw new RangeError("gravity assist delta-v must be finite");
+  }
+  return deltaVKms;
 }
