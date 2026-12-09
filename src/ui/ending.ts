@@ -2,6 +2,7 @@ import { ENDINGS, type EndingId } from "../../content/endings";
 import {
   COGNITION_FAIL_BELOW,
   FUEL_FAIL_BELOW_KMS,
+  PUZZLE4_EVIDENCE_TOTAL,
   THIRD_OPTION_MIN_COGNITION,
   THIRD_OPTION_MIN_FUEL_KMS,
 } from "../config/balance";
@@ -278,9 +279,19 @@ export function createFinalChoicePanel(options: FinalChoiceOptions): HTMLElement
 
   const unlockHint = document.createElement("p");
   unlockHint.className = "ending-hint";
-  unlockHint.textContent = isThirdOptionUnlocked(options.state)
-    ? `第三种已解锁：认知 ≥ ${THIRD_OPTION_MIN_COGNITION}、燃料 ≥ ${THIRD_OPTION_MIN_FUEL_KMS.toFixed(1)} km/s、依据 3/3。`
-    : `第三种未解锁：需要认知 ≥ ${THIRD_OPTION_MIN_COGNITION}、燃料 ≥ ${THIRD_OPTION_MIN_FUEL_KMS.toFixed(1)} km/s、依据 3/3。`;
+  if (isThirdOptionUnlocked(options.state)) {
+    unlockHint.textContent =
+      `第三种已解锁：认知 ≥ ${THIRD_OPTION_MIN_COGNITION}、燃料 ≥ ${THIRD_OPTION_MIN_FUEL_KMS.toFixed(1)} km/s、依据 ${PUZZLE4_EVIDENCE_TOTAL}/${PUZZLE4_EVIDENCE_TOTAL}。`;
+  } else {
+    const cogOk = options.state.cognition >= THIRD_OPTION_MIN_COGNITION;
+    const fuelOk = options.state.fuelKms >= THIRD_OPTION_MIN_FUEL_KMS;
+    const evOk = options.state.puzzle4EvidenceCorrectCount === PUZZLE4_EVIDENCE_TOTAL;
+    unlockHint.textContent =
+      `第三种未解锁：` +
+      `认知 ${Math.round(options.state.cognition)}/${THIRD_OPTION_MIN_COGNITION} ${cogOk ? "✓" : "✗"} · ` +
+      `燃料 ${options.state.fuelKms.toFixed(1)}/${THIRD_OPTION_MIN_FUEL_KMS.toFixed(1)} ${fuelOk ? "✓" : "✗"} · ` +
+      `依据 ${options.state.puzzle4EvidenceCorrectCount}/${PUZZLE4_EVIDENCE_TOTAL} ${evOk ? "✓" : "✗"}`;
+  }
   panel.append(unlockHint);
 
   return panel;

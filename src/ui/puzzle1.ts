@@ -131,6 +131,9 @@ export function createPuzzle1(options: Puzzle1Options): HTMLElement {
           "这一档不冷不热，可见光输出适中；行星只要轨道不太近也不太远，就可能长期保有液态水。";
         restate.hidden = false;
         continueButton.hidden = false;
+        if (typeof continueButton.scrollIntoView === "function") {
+          continueButton.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
       } else {
         // 先解释、再惩罚、再重试：这里的燃料扣减由领域层执行
         card.disabled = true;

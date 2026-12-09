@@ -790,6 +790,10 @@ body {
   gap: 8px;
 }
 
+.dive-actions[hidden] {
+  display: none;
+}
+
 .dive-exchange {
   display: flex;
   flex-direction: column;
@@ -903,7 +907,7 @@ body {
 
 .dive-forecast-row {
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 78px 1fr;
   gap: 8px;
   color: var(--ink);
   font-size: 12px;
@@ -1497,6 +1501,7 @@ body,
 }
 
 .mission-status {
+  margin-top: 2px;
   color: var(--ink-dim);
   font-size: 11px;
   letter-spacing: 0.06em;
@@ -2010,6 +2015,14 @@ body,
   .stage {
     max-height: 34dvh;
     overflow-y: auto;
+  }
+
+  .quality-toast {
+    top: auto;
+    bottom: 16px;
+    width: calc(100vw - 24px);
+    max-width: 360px;
+    justify-content: space-between;
   }
 }
 

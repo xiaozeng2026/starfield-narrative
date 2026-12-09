@@ -1,13 +1,24 @@
 import {
   DIVE_TIERS,
+  FUEL_CORRECTION_KMS,
+  FUEL_DEPART_WELL_KMS,
+  FUEL_FAIL_BELOW_KMS,
+  FUEL_RESUPPLY_KMS,
   MONTHS_PER_YEAR,
   OBSERVATION_LOCAL_MONTHS,
   type DiveTier,
 } from "../config/balance";
 import { settleDiveTier } from "../game/puzzles/dive";
-import type { RunActionResult, RunEvent } from "../game/run";
+import { SECOND_LEG_CORRECTION_STEPS, type RunActionResult, type RunEvent } from "../game/run";
 import type { GameState } from "../game/types";
 import { elapsedMonthsFar } from "../physics/timeDilation";
+
+/** 第二段起航（补给后离井 + 3 次航道修正）后仍高于滞留线所需的下潜后最低燃料。 */
+const MIN_FUEL_TO_DEPART_WELL_KMS =
+  FUEL_DEPART_WELL_KMS +
+  SECOND_LEG_CORRECTION_STEPS * FUEL_CORRECTION_KMS -
+  FUEL_RESUPPLY_KMS +
+  FUEL_FAIL_BELOW_KMS;
 
 export type Puzzle3Options = {
   getState: () => GameState;
@@ -245,6 +256,12 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
       exchange.classList.add("is-danger");
       exchangeWarning.textContent = "警告：此档会直接耗尽船队等待窗口，触发「迟到」结局。";
       exchangeWarning.hidden = false;
+    } else if (nextFuel < MIN_FUEL_TO_DEPART_WELL_KMS - 0.0005) {
+      exchange.classList.add("is-danger");
+      exchangeWarning.textContent =
+        `警告：换完后燃料仅 ${nextFuel.toFixed(2)} km/s，下一航段逃离引力井需至少 ` +
+        `${MIN_FUEL_TO_DEPART_WELL_KMS.toFixed(2)} km/s（否则滞留）；请选更深档位拿时间换油。`;
+      exchangeWarning.hidden = false;
     } else if (nextTime < 0.5) {
       exchange.classList.add("is-warn");
       exchangeWarning.textContent = "提示：签字后倒计时不足半年，后续容错空间极小。";
@@ -374,6 +391,9 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
     continueButton.hidden = false;
     confirmButton.textContent = "已签字下潜";
     status.textContent = "档位已锁定。";
+    if (typeof continueButton.scrollIntoView === "function") {
+      continueButton.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   });
 
   for (const view of tierViews) {

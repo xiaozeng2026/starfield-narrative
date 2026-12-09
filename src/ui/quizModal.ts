@@ -265,6 +265,7 @@ export function createQuizModal(options: QuizModalOptions): QuizModalHandle {
         : "答完即对照航前成绩，并同步写入结案任务海报。";
 
     renderQuestions();
+    body.scrollTop = 0;
     backdrop.hidden = false;
     focusTrap.activate(closeBtn);
   };

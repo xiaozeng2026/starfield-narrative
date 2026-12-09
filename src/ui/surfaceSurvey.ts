@@ -199,10 +199,19 @@ export function createSurfaceSurvey(options: SurfaceSurveyOptions): SurfaceSurve
       `接近 ${near} · ${stationNameOf(near)}，按 E 或点击部署仪器`;
     deployButton.disabled = sampled.has(near);
     deployButton.textContent = sampled.has(near) ? "该站点已采样" : "部署仪器";
+    if (!sampled.has(near) && typeof prompt.scrollIntoView === "function") {
+      prompt.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   };
 
   const updateReturnState = (): void => {
-    returnButton.disabled = sampled.size < 3;
+    const allDone = sampled.size >= 3;
+    returnButton.disabled = !allDone;
+    autoButton.disabled = allDone;
+    autoButton.textContent = allDone ? "3/3 站点已采样完成" : "自动导航至下一勘测点";
+    if (allDone && typeof returnButton.scrollIntoView === "function") {
+      returnButton.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   };
 
   const drawFallCurve = (): void => {
@@ -359,10 +368,12 @@ export function createSurfaceSurvey(options: SurfaceSurveyOptions): SurfaceSurve
         event.stopPropagation();
       }
     });
+    const archiveTitle =
+      currentCustomName !== null ? `${planet.label} ·「${currentCustomName}」` : planet.label;
     nameRow.append(input);
     dataPanel.append(
       title,
-      el("p", "survey-line", `目标档案：${planet.label}`),
+      el("p", "survey-line", `目标档案：${archiveTitle}`),
       el("p", "survey-line", `实测表面重力：${formatNumber(gravity)} m/s²`),
       el("p", "survey-line", `实测平均密度：${Math.round(density)} kg/m³`),
       el("p", "survey-conclusion", verdict),

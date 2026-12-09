@@ -133,7 +133,7 @@ export function buildCodexEntries(): readonly CodexEntry[] {
         },
         {
           label: "游戏内弹弓燃料收益",
-          value: `压缩为 ${SLING_FUEL_SAVED_KMS.toFixed(1)} km/s（防经济崩溃）`,
+          value: `压缩为 ${SLING_FUEL_SAVED_KMS.toFixed(1)} km/s（为航程燃料平衡调低）`,
           tier: "艺术处理",
         },
       ],
@@ -245,7 +245,7 @@ export function createCodexModal(options: CodexModalOptions): CodexModalHandle {
   titleEl.textContent = "天体与物理原理图鉴";
   const subEl = document.createElement("p");
   subEl.className = "modal-subtitle";
-  subEl.textContent = "全部数值由 src/physics/ 实时现算，严格区分 S / A / R 三类科学边界。";
+  subEl.textContent = "全部数值由底层物理函数实时现算，严格区分严格成立 / 近似成立 / 艺术处理三类科学边界。";
   titleWrap.append(titleEl, subEl);
 
   const closeBtn = document.createElement("button");

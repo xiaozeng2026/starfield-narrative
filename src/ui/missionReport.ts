@@ -122,21 +122,22 @@ function wrapTextLines(
   maxWidth: number,
   maxLines: number,
 ): string[] {
-  const chars = Array.from(text);
+  // 将连续 ASCII 编号/标识符视为整体 token，避免在海报中把 ARC-219 等编号拦腰截断
+  const tokens = text.match(/[A-Za-z0-9._/-]+|[\s\S]/g) ?? [];
   const lines: string[] = [];
   let current = "";
 
-  for (const ch of chars) {
-    if (ch === "\n") {
+  for (const token of tokens) {
+    if (token === "\n") {
       lines.push(current);
       current = "";
       if (lines.length >= maxLines) return lines;
       continue;
     }
-    const candidate = current + ch;
+    const candidate = current + token;
     if (ctx.measureText(candidate).width > maxWidth && current.length > 0) {
-      lines.push(current);
-      current = ch;
+      lines.push(current.trimEnd());
+      current = token.trimStart();
       if (lines.length >= maxLines) {
         const lastIdx = lines.length - 1;
         const last = lines[lastIdx] ?? "";
@@ -148,7 +149,7 @@ function wrapTextLines(
     }
   }
   if (current.length > 0 && lines.length < maxLines) {
-    lines.push(current);
+    lines.push(current.trimEnd());
   }
   return lines;
 }
@@ -563,7 +564,7 @@ export function createMissionReportModal(
   const copyReceiptBtn = document.createElement("button");
   copyReceiptBtn.type = "button";
   copyReceiptBtn.className = "puzzle-side";
-  copyReceiptBtn.textContent = "复制匿名试玩回执";
+  copyReceiptBtn.textContent = "复制试玩回执";
   copyReceiptBtn.hidden = true;
 
   const statusEl = document.createElement("span");
@@ -596,7 +597,7 @@ export function createMissionReportModal(
     lastBlob = null;
     lastReceipt = input.playtestReceipt?.trim() ?? "";
     copyReceiptBtn.hidden = lastReceipt.length === 0;
-    copyReceiptBtn.textContent = "复制匿名试玩回执";
+    copyReceiptBtn.textContent = "复制试玩回执";
     revokePreviewUrl();
 
     try {

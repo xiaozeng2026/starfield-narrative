@@ -421,13 +421,13 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   };
   let quizRecord: QuizRecord = readInitialQuizRecord();
   let lastCustomName: string | null = savedV2?.customPlanetName ?? null;
-  let planetArchiveLabel = DEFAULT_PLANET_LABEL;
+  let planetArchiveLabel: string | null = null;
   let surveyActive = false;
   let surfaceSurvey: SurfaceSurveyHandle | null = null;
   let orbitPanel: OrbitProbePanelHandle | null = null;
   let surfaceLayer: HTMLElement | null = null;
 
-  if (savedV2 !== null) {
+  if (savedV2 !== null && savedV2.run.chosenPlanetId !== null) {
     const baseLabel = planetLabelOf(savedV2.run.chosenPlanetId);
     planetArchiveLabel =
       savedV2.customPlanetName === null
@@ -534,7 +534,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         endingId,
         state: runState.game,
         onRestart: restart,
-        planetArchiveLabel,
+        planetArchiveLabel: planetArchiveLabel ?? undefined,
         quizGainSummary: gain.headline,
         postQuizDone: quizRecord.post !== null,
         onOpenPostQuiz: () => {
@@ -673,6 +673,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     activePuzzle = "puzzle1";
     updatePlaytest((prev) => markPuzzleEntered(prev, "p1", Date.now()));
     setMode("puzzle");
+    puzzleEl.scrollTop = 0;
     puzzleEl.replaceChildren(
       createPuzzle1({
         onSubmitStar: (starId) => {
@@ -692,6 +693,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     activePuzzle = "puzzle2";
     updatePlaytest((prev) => markPuzzleEntered(prev, "p2", Date.now()));
     setMode("puzzle");
+    puzzleEl.scrollTop = 0;
     puzzleEl.replaceChildren(
       createPuzzle2({
         onSubmitSide: (side) => {
@@ -717,6 +719,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     activePuzzle = "puzzle3";
     updatePlaytest((prev) => markPuzzleEntered(prev, "p3", Date.now()));
     setMode("puzzle");
+    puzzleEl.scrollTop = 0;
     puzzleEl.replaceChildren(
       createPuzzle3({
         getState: () => runState.game,
@@ -742,12 +745,14 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     activePuzzle = "puzzle4";
     updatePlaytest((prev) => markPuzzleEntered(prev, "p4", Date.now()));
     setMode("puzzle");
+    puzzleEl.scrollTop = 0;
     puzzleEl.replaceChildren(
       createPuzzle4({
         onSubmitPlanet: (planetId, evidenceIds) => {
           updatePlaytest((prev) => recordPuzzleAttempt(prev, "p4"));
           const res = dispatchRun({ type: "choosePlanet", planetId, evidenceIds });
           if (res.ok && res.state.puzzle4Done) {
+            planetArchiveLabel = planetLabelOf(res.state.chosenPlanetId);
             const detail = `${res.state.game.puzzle4EvidenceCorrectCount}/${PUZZLE4_EVIDENCE_TOTAL}`;
             updatePlaytest((prev) => markPuzzleSolved(prev, "p4", Date.now(), detail));
           }
@@ -1164,6 +1169,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     if (frozen || flying) return;
     activeFlightLeg = leg;
     flying = true;
+    missionStatus.textContent = "航道校准中 · 约 13 秒";
     setMode("flight");
     scene.setEnvironment("starfield");
     sound.setAtmosphere("starfield");
@@ -1205,13 +1211,14 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   const showFinalChoice = (): void => {
     activePuzzle = "choice";
     setMode("choice");
+    puzzleEl.scrollTop = 0;
     puzzleEl.replaceChildren(
       createFinalChoicePanel({
         state: runState.game,
         canUseAiForecast,
         onAiForecastUsed: consumeAiForecast,
         onChoose: handleFinalChoice,
-        planetArchiveLabel,
+        planetArchiveLabel: planetArchiveLabel ?? undefined,
       }),
     );
   };

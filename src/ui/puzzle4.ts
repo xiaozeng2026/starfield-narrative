@@ -276,6 +276,9 @@ export function createPuzzle4(options: Puzzle4Options): HTMLElement {
     submittedView = view;
     nameInput.placeholder = `留空沿用编目 ${view.planet.label}`;
     namingRow.hidden = false;
+    if (typeof namingRow.scrollIntoView === "function") {
+      namingRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   });
 
   for (const [planetIndex, view] of planetViews.entries()) {
