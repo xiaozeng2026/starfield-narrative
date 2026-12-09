@@ -1,8 +1,8 @@
 # 星空科普剧情版 · 系统架构
 
 > 版本：v1.1.0  
-> 统计日期：2026-12-08  
-> 本轮更新：2026-12-08（R4 正式接入 `RunState`、R5 规范存档 `sfs:v2` 与 `src/scene3d/` 第一批拆分及 `canvas2dFallback` 按需分包）。测试、构建、预算与行数均于当日重新执行或重新扫描；历史基线数字不再混入本节。  
+> 统计日期：2026-12-09  
+> 本轮更新：2026-12-09（黑洞交换确认、飞行 ETA 与自动巡航、纯前端匿名试玩回执、`390×844` 移动端适配与 `migrationWriteFailed` 兜底）。测试、构建、预算与行数均于当日重新执行或重新扫描；历史基线数字不再混入本节。  
 > 扫描口径：仓库内 `.ts` / `.js` / `.mjs` / `.css` / `.html` / `.json` / `.md` / `.yml` / `.svg` / `.webmanifest` 文本文件，排除 `node_modules/`、`dist/`、`.git/`、截图缓存；行数为文件物理行数（含空行）。本文档自身不计入统计。  
 > 指标口径：全部来自本机实跑 `npm run verify`（`npm test && npm run build && npm run check:budget`）的真实输出，未写入任何估算值。
 
@@ -16,7 +16,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：非首屏弹窗与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 73.30 kB gzip，主样式 7.87 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 76.64 kB gzip，主样式 8.13 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -30,7 +30,7 @@ UI 层是唯一的组合根：它可以直接调用物理、状态机、场景�
 这样做的直接收益：
 
 - 可以在 Node / Vitest 中直接跑纯函数测试，不需要浏览器、WebGL 或 DOM 桩。
-- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-08 本次实测为 35 个测试文件、324 项测试全部在 Node 环境通过。
+- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-09 本次实测为 36 个测试文件、330 项测试全部在 Node 环境通过。
 - 3D 场景或 Canvas 2D 降级只消费状态，不参与“事实计算”，避免渲染层反过来改写科学结论。
 
 `src/physics/` 内部只依赖自己的常数文件；`src/game/` 依赖 `src/config/`、`src/physics/` 与自身类型；`src/ui/` 才把它们组合起来。
@@ -279,8 +279,8 @@ flowchart TD
 | `package.json` | 21 | 版本 1.1.0、脚本、唯一运行时依赖 `three` |
 | `tsconfig.json` | 14 | TypeScript 严格模式配置 |
 | `vite.config.ts` | 34 | `base: "./"`、three vendor 分包 |
-| `CHANGELOG.md` | 43 | v1.0.0 → v1.2.0-rc 变更记录 |
-| `README.md` | 100 | 评委入口文档：项目动机、3 张实机画面、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
+| `CHANGELOG.md` | 48 | v1.0.0 → v1.2.0-rc 变更记录 |
+| `README.md` | 101 | 评委入口文档：项目动机、3 张实机画面、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
 | `SPEC.md` | 431 | 需求规格与验收标准 |
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
 | `先读我.md` | 39 | 仓库阅读入口说明 |
@@ -300,7 +300,8 @@ flowchart TD
 | `docs/physics/FC-04-凌星法与大气光谱.md` | 157 | 凌星深度、开普勒定律、表面重力与生命信号事实卡 |
 | `docs/排期.md` | 67 | 项目阶段排期 |
 | `docs/整改方案-2026-12-06.md` | 203 | R1–R6 整改方案、证据口径与执行状态 |
-| `docs/DEFENSE-CARD.md` | 81 | 报名页 194 字简介、一页式科学边界答辩卡、90~120 秒演示脚本、高频追问与真机终核清单 |
+| `docs/DEFENSE-CARD.md` | 82 | 报名页 194 字简介、一页式科学边界答辩卡、90~120 秒演示脚本、高频追问与真机终核清单 |
+| `docs/PLAYTEST-REPORT.md` | 63 | 5~10 名首次试玩者真实时长、卡点与前后测学习增益汇总模板（待真人采集） |
 | `docs/screenshots/01-bridge-act1.png` | 538,378 B | 实机截图 1：第一幕驾驶舱、银河流星彗星与光谱定星 |
 | `docs/screenshots/02-blackhole-golden.png` | 330,945 B | 实机截图 2：第二幕黑洞暖金视界与船壳自阴影 |
 | `docs/screenshots/03-codex-science.png` | 161,046 B | 实机截图 3：天体图鉴实时现算与严格/近似/艺术三类徽章 |
@@ -365,6 +366,8 @@ flowchart TD
 | `src/game/puzzles/planetChoice.test.ts` | 73 | 候选行星谜题测试 |
 | `src/game/quiz.ts` | 305 | 航前 / 航后科普认知题库与纯函数评估、独立存储解析 |
 | `src/game/quiz.test.ts` | 94 | 题库口径、评分与存储解析测试 |
+| `src/game/playtestTelemetry.ts` | 337 | 零后端纯前端匿名试玩计时、卡点统计、前后测逐题回执格式化与安全反序列化 |
+| `src/game/playtestTelemetry.test.ts` | 109 | 试玩回执格式化、未测占位、往返解析与原型污染防护测试 |
 | `src/game/fullFlow.test.ts` | 143 | 全链路状态机回归 |
 | `src/game/run/index.ts` | 45 | `src/game/run/` 领域模块统一导出入口 |
 | `src/game/run/types.ts` | 145 | 17 节点、飞行/勘测/下潜/结束态与 `RunEvent` 类型 |
@@ -379,25 +382,25 @@ flowchart TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/ui/app.ts` | 1455 | 唯一组合根：封面、推进、谜题、飞行、EVA、存档、设置、音效与动态弹窗懒加载接线 |
+| `src/ui/app.ts` | 1644 | 唯一组合根：封面、推进、谜题、飞行、自动巡航、EVA、存档、试玩回执、设置、音效与动态弹窗接线 |
 | `src/ui/titleScreen.ts` | 232 | 开场封面、继续/开始、科学口径抽屉、旧档警告与原始 JSON 导出 |
 | `src/ui/player.ts` | 109 | 叙事行游标、深度切换与 `setNodeId` |
 | `src/ui/typewriter.ts` | 107 | 逐字播放、`onTick`、瞬时全文 |
 | `src/ui/puzzle1.ts` | 148 | 光谱定星交互，经注入回调提交 |
 | `src/ui/puzzle2.ts` | 124 | 引力弹弓交互，经注入回调提交 |
-| `src/ui/puzzle3.ts` | 359 | 时间膨胀下潜交互，经注入回调提交 |
+| `src/ui/puzzle3.ts` | 437 | 时间膨胀下潜交互、直白“时间换燃料”交换确认条与动态确认按钮 |
 | `src/ui/puzzle4.ts` | 371 | 凌星与大气判读交互，经注入回调提交 |
-| `src/ui/ending.ts` | 271 | 结局面板与最终抉择 |
+| `src/ui/ending.ts` | 287 | 结局面板、最终抉择与一键复制匿名试玩回执 |
 | `src/ui/resources.ts` | 133 | 燃料 / 时间 / 认知遥测 |
 | `src/ui/surfaceSurvey.ts` | 558 | EVA 站点面板、采样、轨道探针 |
 | `src/ui/storage.ts` | 268 | 旧版 `sfs:v1` 原始读写兼容层 |
-| `src/ui/runStorage.ts` | 512 | `sfs:v2` 规范存档、跨字段校验、旧档迁移与原档导出 |
-| `src/ui/runStorage.test.ts` | 231 | 往返、拒绝、歧义迁移、原档保留与写入失败测试 |
+| `src/ui/runStorage.ts` | 525 | `sfs:v2` 规范存档、跨字段校验、旧档迁移（含写入失败保留）与原档导出 |
+| `src/ui/runStorage.test.ts` | 253 | 往返、拒绝、歧义迁移、迁移写入失败与原档保留测试 |
 | `src/ui/settings.ts` | 341 | `sfs:settings:v1`、设置弹窗（含焦点陷阱）、导出与重开 |
 | `src/ui/focusTrap.ts` | 92 | 模态框无障碍焦点陷阱（Tab 循环锁定与关闭归还焦点） |
 | `src/ui/focusTrap.test.ts` | 26 | 焦点陷阱端点循环与越界拉回单元测试 |
 | `src/ui/quizModal.ts` | 326 | 航前 / 航后科普快测模态框（按需分包、焦点陷阱与 Space 隔离） |
-| `src/ui/missionReport.ts` | 687 | 结案任务报告、1080×1920 离屏海报与移动端 Web Share/Blob 导出（按需分包） |
+| `src/ui/missionReport.ts` | 736 | 结案任务报告、1080×1920 离屏海报、移动端 Web Share/Blob 导出与试玩回执复制（按需分包） |
 | `src/ui/missionReport.test.ts` | 105 | 任务报告数值、Web Share 优先与 Blob 下载降级测试 |
 | `src/ui/sanitize.ts` | 27 | 行星命名清洗 |
 | `src/ui/storage.test.ts` | 210 | 存档损坏、越界、伪造 id、隐私模式测试 |
@@ -410,19 +413,19 @@ flowchart TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/scene3d/index.ts` | 1280 | WebGL 场景控制器、自阴影与后处理管线、上下文丢失热切、低帧看门狗与按需降级调度 |
-| `src/scene3d/canvas2dFallback.ts` | 1113 | Canvas 2D 降级渲染器（零 `three` 依赖，动态按需分包；支持飞行与 EVA 续跑） |
+| `src/scene3d/index.ts` | 1292 | WebGL 场景控制器、自阴影与后处理管线、上下文丢失热切、低帧看门狗与按需降级调度 |
+| `src/scene3d/canvas2dFallback.ts` | 1116 | Canvas 2D 降级渲染器（零 `three` 依赖，动态按需分包；支持飞行、自动巡航与 EVA 续跑） |
 | `src/scene3d/overlays.ts` | 175 | 驾驶舱穹顶框与 EVA 宇航服头盔面罩 SVG 叠加层 |
-| `src/scene3d/sceneShared.ts` | 215 | 场景层共享类型、画布样式、尺寸测量、飞行输入桥接与控制器工厂 |
+| `src/scene3d/sceneShared.ts` | 218 | 场景层共享类型、画布样式、尺寸测量、飞行输入桥接与控制器工厂 |
 | `src/scene3d/cinemaPass.ts` | 138 | 单 Pass 电影光学后处理：变形拉丝、暗部颗粒、暗角与边缘色散 |
 | `src/scene3d/cockpit.ts` | 1164 | 倒角驾驶舱外廓、`PCFShadowMap` 实时自阴影、动态天体光照与冷灰 PBR 内设 |
 | `src/scene3d/environments.ts` | 1319 | 恒星、行星、气态巨星旋涡、候选行星云影、冰尘环、黑洞与彗星 |
 | `src/scene3d/starfield.ts` | 561 | 程序化星野、亮星衍射星芒、2D 星空绘制 |
 | `src/scene3d/nebula.ts` | 139 | 程序化 fBM 星云穹顶 |
-| `src/scene3d/flight.ts` | 303 | 两段第一视角航行的纯逻辑、碰撞与油耗 |
+| `src/scene3d/flight.ts` | 383 | 两段第一视角航行纯逻辑、碰撞、油耗、ETA 计算与自动巡航避障 |
 | `src/scene3d/surface.ts` | 527 | EVA 地表、站点、岩石、流星 |
 | `src/scene3d/quality.ts` | 109 | 三档画质、硬件分档、DPR 钳制、逐级降档 |
-| `src/scene3d/flight.test.ts` | 105 | 停飞重入、回调终止、大 dt 截断测试 |
+| `src/scene3d/flight.test.ts` | 144 | 停飞重入、回调终止、大 dt 截断与自动巡航零碰撞测试 |
 | `src/scene3d/quality.test.ts` | 64 | 分档、DPR、NaN、降档测试 |
 | `src/scene3d/probe/index.html` | 57 | 场景探针页面 |
 | `src/scene3d/probe/main.ts` | 209 | 场景探针入口 |
@@ -439,7 +442,7 @@ flowchart TD
 
 | 文件 | 行数 / 字节 | 职责 |
 |---|---:|---|
-| `styles/tokens.css` | 3332 | 全站设计令牌、布局、谜题、EVA、设置与提示条样式 |
+| `styles/tokens.css` | 3437 | 全站设计令牌、布局、谜题交换条、飞行巡航、EVA 移动端底置、设置与提示条样式 |
 | `public/manifest.webmanifest` | 33 | 相对路径 PWA manifest |
 | `public/sw.js` | 98 | 绕过 sw.js 自身缓存、导航与 manifest 网络优先、静态资源缓存优先、旧缓存清理 |
 | `public/_headers` | 17 | CSP、安全响应头与静态缓存策略 |
@@ -453,19 +456,19 @@ flowchart TD
 
 ## 6. 工程防线与实测指标速查
 
-### 6.1 当前实测指标（2026-12-08 重新执行）
+### 6.1 当前实测指标（2026-12-09 重新执行）
 
-> 本节测试数、构建体积与预算数字来自 2026-12-08 本次 `npm run verify`（已完成 R1~R5 全量整改、`RunState` / `sfs:v2` 正式接入与 `scene3d` 第一批按需拆包）。
+> 本节测试数、构建体积与预算数字来自 2026-12-09 本次 `npm run verify`（已完成黑洞交换确认、飞行 ETA 与自动巡航、纯前端匿名试玩回执与 `390×844` 移动端适配）。
 
 | 指标 | 实测值 | 来源 |
 |---|---:|---|
-| 测试文件 | 35 | `npm run verify` |
-| 测试项 | 324 | `npm run verify` |
-| 业务主包 gzip | 73.30 kB | `check-budget.mjs`（Node zlib；三弹窗与 `canvas2dFallback` 按需拆包） |
-| 业务异步分包 gzip | 16.15 kB（4 chunks） | `check-budget.mjs`（Node zlib） |
-| 主样式 gzip | 7.87 kB | `check-budget.mjs`（Node zlib） |
+| 测试文件 | 36 | `npm run verify` |
+| 测试项 | 330 | `npm run verify` |
+| 业务主包 gzip | 76.64 kB | `check-budget.mjs`（Node zlib；三弹窗与 `canvas2dFallback` 按需拆包） |
+| 业务异步分包 gzip | 16.53 kB（4 chunks） | `check-budget.mjs`（Node zlib） |
+| 主样式 gzip | 8.13 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
-| 构建体积（Vite 报告） | app 219.29 kB / gzip 75.37 kB；CSS 42.30 kB / gzip 8.09 kB；按需分包 quizModal 1.97 / codex 4.22 / missionReport 4.76 / canvas2dFallback 5.57 kB gzip | `npm run build` |
+| 构建体积（Vite 报告） | app 229.52 kB / gzip 78.81 kB；CSS 43.75 kB / gzip 8.36 kB；按需分包 quizModal 1.96 / codex 4.22 / missionReport 5.14 / canvas2dFallback 5.58 kB gzip | `npm run build` |
 | 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 
@@ -490,5 +493,5 @@ flowchart TD
 ### 6.3 封板核对
 
 - 本文提到的全部源码路径均在磁盘存在。
-- 全部行数来自 2026-12-08 本机扫描输出；全部指标来自同日 `npm run verify` 真实输出。
+- 全部行数来自 2026-12-09 本机扫描输出；全部指标来自同日 `npm run verify` 真实输出。
 - `npm run verify` 退出码 0，无类型错误、无测试失败、预算门禁 PASS，未引入代码回归。

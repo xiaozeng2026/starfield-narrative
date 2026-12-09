@@ -2,7 +2,7 @@
 
 版本 `v1.1.0`。一个运行在浏览器里的 3D 交互式天文科普作品，只依赖 `three`，不使用前端 UI 框架。
 
-相关文档：[答辩卡与演示脚本](docs/DEFENSE-CARD.md)、[系统架构](docs/ARCHITECTURE.md)、[科学声明总表](docs/physics/PHYSICS-CLAIMS.md)。
+相关文档：[答辩卡与演示脚本](docs/DEFENSE-CARD.md)、[系统架构](docs/ARCHITECTURE.md)、[科学声明总表](docs/physics/PHYSICS-CLAIMS.md)、[真人试玩实测模板](docs/PLAYTEST-REPORT.md)。
 
 ## 作品做什么
 
@@ -82,19 +82,20 @@ flowchart LR
 
 | 项目 | 实测结果 | 门禁上限 |
 |---|---|---|
-| 单元测试 | 35 个测试文件 / 324 项全部通过 | 既有物理测试未修改 |
+| 单元测试 | 36 个测试文件 / 330 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
-| 首屏业务主包（gzip） | `73.30 kB`（余量 `6.70 kB`） | ≤ `80 kB` |
-| 按需拆包（gzip） | `quizModal 1.97 kB`、`codex 4.22 kB`、`missionReport 4.76 kB`、`canvas2dFallback 5.57 kB`（合计 `16.15 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
-| 主样式（gzip） | `7.87 kB` | ≤ `15 kB`，无 `backdrop-filter` |
+| 首屏业务主包（gzip） | `76.64 kB`（余量 `3.36 kB`） | ≤ `80 kB` |
+| 按需拆包（gzip） | `quizModal 1.96 kB`、`codex 4.22 kB`、`missionReport 5.14 kB`、`canvas2dFallback 5.58 kB`（合计 `16.53 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
+| 主样式（gzip） | `8.13 kB` | ≤ `15 kB`，无 `backdrop-filter` |
 | Three.js 分包（gzip） | `three-core 138.82 kB`、`three-addons 4.54 kB` | 独立 vendor 缓存 |
-| 浏览器实测 | `1280×800` 0 控制台报错；WebGL2 路径零请求 `canvas2dFallback`；起航燃料 `1.2 km/s`，飞行中刷新后恢复 `1.2 km/s` 且停在 `06 / 17`；随后到达 `07 / 17` 并完成 `08 / 17` 引力弹弓结算（`0.8 → 2.3 km/s`） | 无控制台报错 |
+| 浏览器实测 | `1280×800` 与 `390×844` 双视口全链路 0 控制台报错；WebGL2 路径零请求 `canvas2dFallback`；覆盖起航/飞行中刷新恢复、自动巡航零碰撞到达、黑洞交换确认、EVA 底置适配与结局回执复制 | 无控制台报错 |
 
 ## 已知边界
 
 - 3D 场景中的星野、行星、陨石和驾驶舱全部由代码与 GLSL 生成，没有外部 `.glb` 高模或 4K 贴图，近景能看出程序化几何的硬表面感。
-- 有两项需要在部署到公网 HTTPS 后用真机终核一次：
+- 有三项需要在部署到公网 HTTPS 后用真机与真实试玩补齐：
   1. Chrome / Safari 下 `public/sw.js` 从旧缓存切到 `starfield-narrative-v1.1.0` 的实际升级与断网刷新；
-  2. 真实 iOS Safari 和微信内置浏览器下，结案海报调起 Web Share 存相册及长按预览图保存的表现。
+  2. 真实 iOS Safari 和微信内置浏览器下，结案海报调起 Web Share 存相册及长按预览图保存的表现；
+  3. 回收 5~10 名首次试玩者的匿名回执并汇总到 [docs/PLAYTEST-REPORT.md](docs/PLAYTEST-REPORT.md)（真实通关时长分布与航前/航后 4 题增益）。
 
 协作者规则与提示词手册见 [先读我.md](先读我.md) 和 [TRAE-提示词手册.md](TRAE-提示词手册.md)。
