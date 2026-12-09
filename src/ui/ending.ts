@@ -46,6 +46,8 @@ export type EndingPanelOptions = {
   onOpenPostQuiz?: () => void;
   onOpenPoster?: () => void;
   onOpenCodex?: () => void;
+  /** 复制单行匿名试玩回执（用于真人节奏与前后测数据回收）。 */
+  onCopyReceipt?: () => Promise<boolean>;
 };
 
 /** 结局页：结局正文 +（硬结局的）死因摘要 + 重新开始。 */
@@ -123,6 +125,20 @@ export function createEndingPanel(options: EndingPanelOptions): HTMLElement {
       options.onOpenCodex?.();
     });
     actions.append(codexBtn);
+  }
+
+  if (options.onCopyReceipt !== undefined) {
+    const receiptBtn = document.createElement("button");
+    receiptBtn.type = "button";
+    receiptBtn.className = "puzzle-side";
+    receiptBtn.textContent = "复制试玩回执";
+    receiptBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      void options.onCopyReceipt?.().then((copied) => {
+        receiptBtn.textContent = copied ? "已复制回执 ✓" : "复制受限";
+      });
+    });
+    actions.append(receiptBtn);
   }
 
   const restart = document.createElement("button");

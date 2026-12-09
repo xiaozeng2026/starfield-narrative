@@ -1105,6 +1105,9 @@ function mountWebGL(
     setFlightInput: (steerX, steerY, boost) => {
       flightInput.setExternal(steerX, steerY, boost);
     },
+    setFlightAutopilot: (enabled) => {
+      flight.setAutopilot(enabled);
+    },
     startSurfaceSurvey,
     stopSurfaceSurvey,
     walkSurfaceToStation: (stationId) => {
@@ -1148,6 +1151,7 @@ export function mount(el: HTMLElement, callbacks: SceneCallbacks = {}): SceneCon
   let fallbackRequested = false;
   // 上下文丢失或异步降级加载期间需要续跑的中途状态；正常完成或主动停止即清空。
   let activeFlight: { leg: FlightLeg; onComplete: () => void } | null = null;
+  let latestFlightAutopilot = false;
   let activeSurface: { planetId: string; callbacks: SurfaceCallbacks } | null = null;
   let pendingSlingshot: { side: "east" | "west"; onDone?: () => void } | null = null;
 
@@ -1182,6 +1186,7 @@ export function mount(el: HTMLElement, callbacks: SceneCallbacks = {}): SceneCon
         if (activeFlight !== null) {
           const flight = activeFlight;
           fallback.startFlight(flight.leg, flight.onComplete);
+          if (latestFlightAutopilot) fallback.setFlightAutopilot(true);
         }
         if (activeSurface !== null) {
           const surface = activeSurface;
@@ -1224,8 +1229,10 @@ export function mount(el: HTMLElement, callbacks: SceneCallbacks = {}): SceneCon
         pendingSlingshot = { side, onDone };
       },
       startFlight: (leg, onComplete) => {
+        latestFlightAutopilot = false;
         const finish = (): void => {
           activeFlight = null;
+          latestFlightAutopilot = false;
           onComplete();
         };
         activeFlight = { leg, onComplete: finish };
@@ -1233,10 +1240,15 @@ export function mount(el: HTMLElement, callbacks: SceneCallbacks = {}): SceneCon
       },
       stopFlight: () => {
         activeFlight = null;
+        latestFlightAutopilot = false;
         active?.stopFlight();
       },
       setFlightInput: (steerX, steerY, boost) => {
         active?.setFlightInput(steerX, steerY, boost);
+      },
+      setFlightAutopilot: (enabled) => {
+        latestFlightAutopilot = enabled;
+        active?.setFlightAutopilot(enabled);
       },
       startSurfaceSurvey: (planetId, nextCallbacks) => {
         activeSurface = { planetId, callbacks: nextCallbacks };

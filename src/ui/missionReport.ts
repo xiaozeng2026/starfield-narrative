@@ -39,6 +39,8 @@ export interface MissionReportInput {
   readonly diveMonths: number | null;
   readonly quizRecord: QuizRecord;
   readonly generatedDate?: string;
+  /** 可选：单行匿名试玩回执文本，供试玩者一键复制回传。 */
+  readonly playtestReceipt?: string;
 }
 
 export interface MissionMetricItem {
@@ -558,10 +560,16 @@ export function createMissionReportModal(
   downloadBtn.className = "title-primary";
   downloadBtn.textContent = "保存 / 下载高清 PNG";
 
+  const copyReceiptBtn = document.createElement("button");
+  copyReceiptBtn.type = "button";
+  copyReceiptBtn.className = "puzzle-side";
+  copyReceiptBtn.textContent = "复制匿名试玩回执";
+  copyReceiptBtn.hidden = true;
+
   const statusEl = document.createElement("span");
   statusEl.className = "report-status";
 
-  actions.append(downloadBtn, statusEl);
+  actions.append(downloadBtn, copyReceiptBtn, statusEl);
   card.append(header, previewWrap, actions);
   backdrop.append(card);
 
@@ -571,6 +579,7 @@ export function createMissionReportModal(
   let lastDataUrl = "";
   let lastBlob: Blob | null = null;
   let lastFilename = "starfield-mission-report.png";
+  let lastReceipt = "";
   let previewObjectUrl: string | null = null;
 
   const revokePreviewUrl = (): void => {
@@ -585,6 +594,9 @@ export function createMissionReportModal(
     openSeq += 1;
     const seq = openSeq;
     lastBlob = null;
+    lastReceipt = input.playtestReceipt?.trim() ?? "";
+    copyReceiptBtn.hidden = lastReceipt.length === 0;
+    copyReceiptBtn.textContent = "复制匿名试玩回执";
     revokePreviewUrl();
 
     try {
@@ -646,6 +658,43 @@ export function createMissionReportModal(
       } else {
         statusEl.textContent = "当前浏览器不支持直接下载，请长按上方海报图片保存到相册。";
       }
+    });
+  });
+
+  copyReceiptBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (lastReceipt.length === 0) return;
+    options.onClickSound?.();
+    const fallbackCopy = (): boolean => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = lastReceipt;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.append(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    };
+    const writePromise =
+      typeof navigator !== "undefined" &&
+      navigator.clipboard !== undefined &&
+      typeof navigator.clipboard.writeText === "function"
+        ? navigator.clipboard.writeText(lastReceipt).then(
+            () => true,
+            () => fallbackCopy(),
+          )
+        : Promise.resolve(fallbackCopy());
+    void writePromise.then((copied) => {
+      copyReceiptBtn.textContent = copied ? "已复制回执 ✓" : "复制受限";
+      statusEl.textContent = copied
+        ? "已复制单行匿名试玩回执（含时长与前后测分差），可直接粘贴发送。"
+        : "当前浏览器限制剪贴板写入。";
     });
   });
 

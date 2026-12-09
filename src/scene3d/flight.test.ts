@@ -102,4 +102,43 @@ describe("createFlightSystem 并发安全", () => {
       5,
     );
   });
+
+  it("自动巡航可零碰撞完成两段程序化碎石带并照常消耗巡航燃料且 ETA 归零", () => {
+    for (const leg of ["toWell", "toPlanet"] as const) {
+      let collisions = 0;
+      let fuelBurned = 0;
+      let completed = 0;
+      let lastEta = Infinity;
+
+      const system = createFlightSystem({
+        onFuelBurn: (delta) => {
+          fuelBurned += delta;
+        },
+        onCollision: () => {
+          collisions += 1;
+        },
+        onHud: (telemetry) => {
+          lastEta = telemetry.etaSeconds;
+        },
+      });
+
+      system.start(leg, () => {
+        completed += 1;
+      });
+      system.setAutopilot(true);
+      expect(system.isAutopilot()).toBe(true);
+
+      let now = 0;
+      for (let step = 0; step < 600 && system.isActive(); step += 1) {
+        now += 50;
+        system.update(0.05, now);
+      }
+
+      expect(completed).toBe(1);
+      expect(collisions).toBe(0);
+      expect(fuelBurned).toBeGreaterThan(0.07);
+      expect(fuelBurned).toBeLessThan(0.12);
+      expect(lastEta).toBe(0);
+    }
+  });
 });

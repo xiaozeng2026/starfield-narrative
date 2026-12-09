@@ -4,7 +4,29 @@ import { ACT3_LINES } from "../../content/act3";
 import type { EndingId } from "../../content/endings";
 import { fillTemplate } from "../../content/fill";
 import type { NarrativeLine } from "../../content/schema";
-import { COGNITION_LOW_THRESHOLD, OBSERVATION_LOCAL_MONTHS } from "../config/balance";
+import {
+  COGNITION_LOW_THRESHOLD,
+  DIVE_TIERS,
+  OBSERVATION_LOCAL_MONTHS,
+  PUZZLE4_EVIDENCE_TOTAL,
+} from "../config/balance";
+import {
+  createEmptyPlaytestTelemetry,
+  formatPlaytestReceipt,
+  markAutopilotUsed,
+  markPlaytestEnded,
+  markPlaytestStarted,
+  markPuzzleEntered,
+  markPuzzleSolved,
+  markSurfaceEnded,
+  markSurfaceEntered,
+  parsePlaytestTelemetry,
+  PLAYTEST_STORAGE_KEY,
+  recordCodexOpened,
+  recordFlightCollision,
+  recordPuzzleAttempt,
+  type PlaytestTelemetry,
+} from "../game/playtestTelemetry";
 import {
   computeLearningGain,
   createEmptyQuizRecord,
@@ -112,6 +134,70 @@ function readInitialQuizRecord(): QuizRecord {
   } catch {
     return createEmptyQuizRecord();
   }
+}
+
+function currentViewportLabel(): string {
+  if (typeof window === "undefined") return "unknown";
+  return `${Math.round(window.innerWidth)}x${Math.round(window.innerHeight)}`;
+}
+
+function readSessionPlaytest(): PlaytestTelemetry {
+  try {
+    if (typeof sessionStorage === "undefined") return createEmptyPlaytestTelemetry();
+    return parsePlaytestTelemetry(sessionStorage.getItem(PLAYTEST_STORAGE_KEY));
+  } catch {
+    return createEmptyPlaytestTelemetry();
+  }
+}
+
+function writeSessionPlaytest(record: PlaytestTelemetry): void {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.setItem(PLAYTEST_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // 隐私模式或存储受限时静默忽略，只保留内存计数
+  }
+}
+
+function clearSessionPlaytest(): void {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.removeItem(PLAYTEST_STORAGE_KEY);
+  } catch {
+    // 静默忽略
+  }
+}
+
+async function copyPlainText(text: string): Promise<boolean> {
+  const fallbackCopy = (): boolean => {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.append(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.clipboard !== undefined &&
+    typeof navigator.clipboard.writeText === "function"
+  ) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return fallbackCopy();
+    }
+  }
+  return fallbackCopy();
 }
 
 function mountApp(root: HTMLElement, showTitle = true): () => void {
@@ -233,8 +319,15 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   const flightHint = document.createElement("p");
   flightHint.className = "flight-hint";
-  flightHint.textContent = "A / D 闪避 · W 加速 · 拖动环顾";
+  flightHint.textContent = "沿信标自动前进（约 13 秒）· A / D 闪避 · W 加速";
   flightHint.hidden = true;
+
+  const flightAutopilotButton = document.createElement("button");
+  flightAutopilotButton.type = "button";
+  flightAutopilotButton.className = "flight-autopilot";
+  flightAutopilotButton.setAttribute("aria-pressed", "false");
+  flightAutopilotButton.textContent = "自动巡航";
+  flightAutopilotButton.hidden = true;
 
   const flightControls = document.createElement("div");
   flightControls.className = "flight-controls";
@@ -254,7 +347,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   boostButton.textContent = "加速";
 
   flightControls.append(stick, boostButton);
-  shell.append(topbar, workspace, flightHint, flightControls);
+  shell.append(topbar, workspace, flightHint, flightAutopilotButton, flightControls);
   app.append(shell);
   root.append(app);
 
@@ -312,12 +405,20 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   let activePuzzle: "puzzle1" | "puzzle2" | "puzzle3" | "puzzle4" | "choice" | null = null;
   let activeFlightLeg: FlightLeg | null = null;
+  let flightAutopilot = false;
   let flying = false;
   let frozen = false;
   let renderedId: string | null = null;
   let currentEnvironment: SceneEnvironment | null = null;
   let endingLayer: HTMLElement | null = null;
   let activeEndingId: EndingId | null = null;
+  let playtest: PlaytestTelemetry = readSessionPlaytest();
+  const updatePlaytest = (fn: (prev: PlaytestTelemetry) => PlaytestTelemetry): void => {
+    const next = fn(playtest);
+    if (next === playtest) return;
+    playtest = next;
+    writeSessionPlaytest(playtest);
+  };
   let quizRecord: QuizRecord = readInitialQuizRecord();
   let lastCustomName: string | null = savedV2?.customPlanetName ?? null;
   let planetArchiveLabel = DEFAULT_PLANET_LABEL;
@@ -383,6 +484,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   let cleanup: () => void = () => {};
   const restart = (): void => {
     clearRunArchives();
+    clearSessionPlaytest();
     cleanup();
     mountApp(root, false);
   };
@@ -396,6 +498,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     const showFlight = mode === "flight";
     missionStatus.hidden = !showFlight;
     flightHint.hidden = !showFlight;
+    flightAutopilotButton.hidden = !showFlight;
     flightControls.hidden = !showFlight;
   };
 
@@ -417,7 +520,15 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   const renderEndingPanelFor = (endingId: EndingId): void => {
     activeEndingId = endingId;
+    updatePlaytest((prev) => markPlaytestEnded(prev, Date.now()));
     const gain = computeLearningGain(quizRecord);
+    const buildReceipt = (): string =>
+      formatPlaytestReceipt({
+        telemetry: playtest,
+        endingId,
+        quizRecord,
+        nowMs: Date.now(),
+      });
     showEndingLayer(
       createEndingPanel({
         endingId,
@@ -438,11 +549,16 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
             planetArchiveLabel,
             diveMonths: runState.diveRecord?.monthsFar ?? null,
             quizRecord,
+            playtestReceipt: buildReceipt(),
           });
         },
         onOpenCodex: () => {
           sound.playClick();
           void openCodexModal();
+        },
+        onCopyReceipt: () => {
+          sound.playClick();
+          return copyPlainText(buildReceipt());
         },
       }),
     );
@@ -555,10 +671,18 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   function showPuzzle1(): void {
     activePuzzle = "puzzle1";
+    updatePlaytest((prev) => markPuzzleEntered(prev, "p1", Date.now()));
     setMode("puzzle");
     puzzleEl.replaceChildren(
       createPuzzle1({
-        onSubmitStar: (starId) => dispatchRun({ type: "chooseStar", starId }),
+        onSubmitStar: (starId) => {
+          updatePlaytest((prev) => recordPuzzleAttempt(prev, "p1"));
+          const res = dispatchRun({ type: "chooseStar", starId });
+          if (res.ok && res.state.game.puzzle1Solved) {
+            updatePlaytest((prev) => markPuzzleSolved(prev, "p1", Date.now()));
+          }
+          return res;
+        },
         onContinue: continueStory,
       }),
     );
@@ -566,10 +690,18 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   function showPuzzle2(): void {
     activePuzzle = "puzzle2";
+    updatePlaytest((prev) => markPuzzleEntered(prev, "p2", Date.now()));
     setMode("puzzle");
     puzzleEl.replaceChildren(
       createPuzzle2({
-        onSubmitSide: (side) => dispatchRun({ type: "chooseSlingSide", side }),
+        onSubmitSide: (side) => {
+          updatePlaytest((prev) => recordPuzzleAttempt(prev, "p2"));
+          const res = dispatchRun({ type: "chooseSlingSide", side });
+          if (res.ok && res.state.puzzle2Done) {
+            updatePlaytest((prev) => markPuzzleSolved(prev, "p2", Date.now(), side));
+          }
+          return res;
+        },
         onSettled: (side) => {
           if (frozen) return;
           scene.playSlingshotPass(side, () => {
@@ -583,11 +715,21 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   function showPuzzle3(): void {
     activePuzzle = "puzzle3";
+    updatePlaytest((prev) => markPuzzleEntered(prev, "p3", Date.now()));
     setMode("puzzle");
     puzzleEl.replaceChildren(
       createPuzzle3({
         getState: () => runState.game,
-        onSubmitTier: (tierIndex) => dispatchRun({ type: "chooseDiveTier", tierIndex }),
+        onSubmitTier: (tierIndex) => {
+          updatePlaytest((prev) => recordPuzzleAttempt(prev, "p3"));
+          const res = dispatchRun({ type: "chooseDiveTier", tierIndex });
+          if (res.ok && res.state.puzzle3Done) {
+            const tier = DIVE_TIERS[tierIndex];
+            const detail = tier !== undefined ? `${tier.rOverRs}r_s` : null;
+            updatePlaytest((prev) => markPuzzleSolved(prev, "p3", Date.now(), detail));
+          }
+          return res;
+        },
         canUseAiForecast,
         onAiForecastUsed: consumeAiForecast,
         onPreviewTier: (rOverRs) => scene.setDiveFocus(rOverRs),
@@ -598,11 +740,19 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   function showPuzzle4(): void {
     activePuzzle = "puzzle4";
+    updatePlaytest((prev) => markPuzzleEntered(prev, "p4", Date.now()));
     setMode("puzzle");
     puzzleEl.replaceChildren(
       createPuzzle4({
-        onSubmitPlanet: (planetId, evidenceIds) =>
-          dispatchRun({ type: "choosePlanet", planetId, evidenceIds }),
+        onSubmitPlanet: (planetId, evidenceIds) => {
+          updatePlaytest((prev) => recordPuzzleAttempt(prev, "p4"));
+          const res = dispatchRun({ type: "choosePlanet", planetId, evidenceIds });
+          if (res.ok && res.state.puzzle4Done) {
+            const detail = `${res.state.game.puzzle4EvidenceCorrectCount}/${PUZZLE4_EVIDENCE_TOTAL}`;
+            updatePlaytest((prev) => markPuzzleSolved(prev, "p4", Date.now(), detail));
+          }
+          return res;
+        },
         onContinue: (customPlanetName) => {
           enterSurface(runState.chosenPlanetId ?? "planet-c", customPlanetName);
         },
@@ -644,6 +794,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     planetArchiveLabel =
       safeName === null ? baseLabel : `${baseLabel} ·「${safeName}」`;
     dispatchRun({ type: "completeSurface" });
+    updatePlaytest((prev) => markSurfaceEnded(prev, Date.now()));
     sound.setAtmosphere(currentEnvironment ?? "candidatePlanet");
     sound.playSolved();
     setMode("story");
@@ -663,6 +814,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       return;
     }
     surveyActive = true;
+    updatePlaytest((prev) => markSurfaceEntered(prev, Date.now()));
     clearPuzzle();
     setMode("surface");
     sound.setAtmosphere("surface");
@@ -747,7 +899,9 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   const handleAsteroid = (): void => {
     if (frozen || activeFlightLeg === null) return;
     sound.playImpact();
-    const res = dispatchRun({ type: "asteroidHit", leg: activeFlightLeg }, { skipPersist: true });
+    const leg = activeFlightLeg;
+    updatePlaytest((prev) => recordFlightCollision(prev, leg));
+    const res = dispatchRun({ type: "asteroidHit", leg }, { skipPersist: true });
     if (!res.ok || res.state.end.kind !== "playing") {
       sound.setThrust(false);
       scene.stopFlight();
@@ -794,10 +948,15 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     onFlightHudUpdate: (telemetryValue) => {
       // 航行期间推进器持续工作；加速只影响燃料与速度读数。
       sound.setThrust(true);
+      const etaSec = Math.max(0, Math.ceil(telemetryValue.etaSeconds));
+      const modeTag = telemetryValue.autopilotActive
+        ? " · 自动巡航"
+        : telemetryValue.boostActive
+          ? " · 加速"
+          : "";
       missionStatus.textContent =
-        `距目标 ${Math.round(telemetryValue.remainingM)} m · ` +
-        `${Math.round(telemetryValue.speedMps)} m/s` +
-        (telemetryValue.boostActive ? " · 加速" : "");
+        `距目标 ${Math.round(telemetryValue.remainingM)} m · 约 ${etaSec} 秒 · ` +
+        `${Math.round(telemetryValue.speedMps)} m/s${modeTag}`;
     },
     onAutoQualityDowngrade: (nextTier) => {
       const previous = appSettings.quality;
@@ -953,7 +1112,10 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   const openCodexModal = (): Promise<void> =>
     ensureCodexModal().then((handle) => {
-      if (!disposed) handle.open();
+      if (!disposed) {
+        updatePlaytest((prev) => recordCodexOpened(prev));
+        handle.open();
+      }
     });
 
   const isAnyModalOpen = (): boolean =>
@@ -980,6 +1142,24 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     settingsModal.open();
   });
 
+  const syncFlightAutopilotUi = (enabled: boolean): void => {
+    flightAutopilot = enabled;
+    scene.setFlightAutopilot(enabled);
+    flightAutopilotButton.setAttribute("aria-pressed", String(enabled));
+    flightAutopilotButton.textContent = enabled ? "巡航中 · 切手操" : "自动巡航";
+  };
+
+  const onAutopilotClick = (event: MouseEvent): void => {
+    event.stopPropagation();
+    if (!flying || frozen) return;
+    sound.playClick();
+    const next = !flightAutopilot;
+    syncFlightAutopilotUi(next);
+    if (next) updatePlaytest((prev) => markAutopilotUsed(prev));
+    flightAutopilotButton.blur();
+  };
+  flightAutopilotButton.addEventListener("click", onAutopilotClick);
+
   const startFlightVisual = (leg: FlightLeg): void => {
     if (frozen || flying) return;
     activeFlightLeg = leg;
@@ -992,6 +1172,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       if (frozen) return;
       flying = false;
       activeFlightLeg = null;
+      syncFlightAutopilotUi(false);
       sound.setThrust(false);
       setMode("story");
       const nextEnv = leg === "toWell" ? "blackHole" : "candidatePlanet";
@@ -999,6 +1180,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       sound.setAtmosphere(nextEnv);
       dispatchRun({ type: "completeFlight", leg });
     });
+    syncFlightAutopilotUi(false);
   };
 
   const launchFlight = (leg: FlightLeg): void => {
@@ -1102,12 +1284,14 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   const bindPlayerChange = (): void => {
     if (playerChangeBound) return;
     playerChangeBound = true;
+    updatePlaytest((prev) => markPlaytestStarted(prev, Date.now(), currentViewportLabel()));
     player.onChange(handlePlayerChange);
   };
 
   let archiveWarning: TitleArchiveWarning | undefined;
   if (
     archiveLoad.kind === "legacyAmbiguous" ||
+    archiveLoad.kind === "migrationWriteFailed" ||
     archiveLoad.kind === "unsupportedVersion" ||
     archiveLoad.kind === "corrupted"
   ) {
@@ -1115,9 +1299,11 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     const message =
       archiveLoad.kind === "legacyAmbiguous"
         ? `检测到旧版起航节点存档（${archiveLoad.reason}）。已保留原档不做猜测，请先导出备份，再按初始资源重新开始整局。`
-        : archiveLoad.kind === "unsupportedVersion"
-          ? `检测到不支持的存档版本（v${String(archiveLoad.version)}）。已保留原档，可导出后按初始资源重新开始。`
-          : `检测到无法通过一致性核验的存档（${archiveLoad.reason}）。已保留原档，可导出后按初始资源重新开始。`;
+        : archiveLoad.kind === "migrationWriteFailed"
+          ? `检测到旧版存档，但迁移写入 sfs:v2 失败（${archiveLoad.reason}）。已保留原档，可导出备份后重试。`
+          : archiveLoad.kind === "unsupportedVersion"
+            ? `检测到不支持的存档版本（v${String(archiveLoad.version)}）。已保留原档，可导出后按初始资源重新开始。`
+            : `检测到无法通过一致性核验的存档（${archiveLoad.reason}）。已保留原档，可导出后按初始资源重新开始。`;
     archiveWarning = {
       message,
       onExportRaw: () => {
@@ -1237,6 +1423,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   };
   const onStickPointerDown = (event: PointerEvent): void => {
     event.stopPropagation();
+    if (flightAutopilot) syncFlightAutopilotUi(false);
     stick.setPointerCapture(event.pointerId);
     updateStick(event);
   };
@@ -1257,6 +1444,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   const onBoostDown = (event: PointerEvent): void => {
     event.stopPropagation();
+    if (flightAutopilot) syncFlightAutopilotUi(false);
     boostHeld = true;
     pushFlightInput();
   };
@@ -1271,6 +1459,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   cleanup = () => {
     window.removeEventListener("keydown", onKeyDown);
+    flightAutopilotButton.removeEventListener("click", onAutopilotClick);
     stick.removeEventListener("pointerdown", onStickPointerDown);
     stick.removeEventListener("pointermove", onStickPointerMove);
     stick.removeEventListener("pointerup", onStickPointerUp);

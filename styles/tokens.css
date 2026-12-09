@@ -790,6 +790,58 @@ body {
   gap: 8px;
 }
 
+.dive-exchange {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid rgba(182, 194, 208, 0.34);
+  border-left: 3px solid var(--ink);
+  border-radius: 8px;
+  background: rgba(14, 18, 24, 0.88);
+}
+
+.dive-exchange[hidden] {
+  display: none;
+}
+
+.dive-exchange.is-warn {
+  border-left-color: #d6a45b;
+}
+
+.dive-exchange.is-danger {
+  border-color: rgba(212, 108, 108, 0.45);
+  border-left-color: #e06c6c;
+}
+
+.dive-exchange-headline {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.dive-exchange-detail {
+  margin: 0;
+  color: var(--ink-dim);
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.dive-exchange-warning {
+  margin: 2px 0 0;
+  color: #e4b572;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.dive-exchange.is-danger .dive-exchange-warning {
+  color: #eb8a8a;
+}
+
 .dive-status {
   margin: 0;
   color: var(--ink-dim);
@@ -1584,7 +1636,39 @@ body,
   gap: 12px;
 }
 
+.flight-autopilot {
+  display: none;
+  position: absolute;
+  right: 16px;
+  bottom: 18px;
+  z-index: 17;
+  padding: 8px 14px;
+  border: 1px solid rgba(182, 194, 208, 0.36);
+  border-radius: 999px;
+  background: rgba(12, 16, 22, 0.86);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+
+.flight-autopilot[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: rgba(34, 46, 62, 0.92);
+}
+
+.app[data-mode="flight"] .flight-autopilot {
+  display: inline-flex;
+  align-items: center;
+}
+
 .flight-hint[hidden],
+.flight-autopilot[hidden],
 .flight-controls[hidden] {
   display: none !important;
 }
@@ -1872,10 +1956,12 @@ body,
 
 @media (max-width: 479px) {
   .hud-right {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-    max-width: 58vw;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    max-width: 72vw;
   }
 
   .depth-switch button {
@@ -1885,7 +1971,9 @@ body,
   }
 
   .telemetry {
-    width: min(184px, 54vw);
+    flex: 0 0 100%;
+    width: min(204px, 64vw);
+    margin-top: 2px;
     padding: 8px 8px 8px;
   }
 
@@ -1904,7 +1992,19 @@ body,
   }
 
   .puzzle-area {
-    max-height: 52dvh;
+    max-height: 58dvh;
+  }
+
+  .dive-exchange {
+    padding: 8px 10px;
+  }
+
+  .dive-exchange-headline {
+    font-size: 12px;
+  }
+
+  .dive-exchange-detail {
+    font-size: 11px;
   }
 
   .stage {
@@ -2268,18 +2368,23 @@ body,
   .survey-ui {
     left: 10px;
     right: 10px;
-    top: 62px;
-    bottom: 136px;
+    top: auto;
+    bottom: 126px;
     width: auto;
-    max-height: none;
+    max-height: 48dvh;
+  }
+
+  .survey-return {
+    margin-top: 4px;
   }
 }
 
 @media (max-width: 479px) {
   .survey-ui {
-    top: 54px;
-    bottom: 128px;
-    padding: 12px;
+    top: auto;
+    bottom: 116px;
+    max-height: 46dvh;
+    padding: 10px 12px;
   }
 
   .survey-stick {

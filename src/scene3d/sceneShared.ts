@@ -33,6 +33,7 @@ export interface SceneController {
   startFlight(leg: FlightLeg, onComplete: () => void): void;
   stopFlight(): void;
   setFlightInput(steerX: number, steerY: number, boost: boolean): void;
+  setFlightAutopilot(enabled: boolean): void;
   startSurfaceSurvey(planetId: string, callbacks: SurfaceCallbacks): void;
   stopSurfaceSurvey(): void;
   walkSurfaceToStation(stationId: SurfaceStationId): void;
@@ -189,6 +190,7 @@ export function makeController(
     startFlight: (leg: FlightLeg, onComplete: () => void) => void;
     stopFlight: () => void;
     setFlightInput: (steerX: number, steerY: number, boost: boolean) => void;
+    setFlightAutopilot: (enabled: boolean) => void;
     startSurfaceSurvey: (planetId: string, callbacks: SurfaceCallbacks) => void;
     stopSurfaceSurvey: () => void;
     walkSurfaceToStation: (stationId: SurfaceStationId) => void;
@@ -204,6 +206,7 @@ export function makeController(
   controller.startFlight = handlers.startFlight;
   controller.stopFlight = handlers.stopFlight;
   controller.setFlightInput = handlers.setFlightInput;
+  controller.setFlightAutopilot = handlers.setFlightAutopilot;
   controller.startSurfaceSurvey = handlers.startSurfaceSurvey;
   controller.stopSurfaceSurvey = handlers.stopSurfaceSurvey;
   controller.walkSurfaceToStation = handlers.walkSurfaceToStation;

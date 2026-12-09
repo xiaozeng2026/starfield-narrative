@@ -1095,6 +1095,9 @@ export function mountCanvas2D(
     setFlightInput: (steerX, steerY, boost) => {
       flightInput.setExternal(steerX, steerY, boost);
     },
+    setFlightAutopilot: (enabled) => {
+      flight.setAutopilot(enabled);
+    },
     startSurfaceSurvey: startSurfaceSurvey2D,
     stopSurfaceSurvey: stopSurfaceSurvey2D,
     walkSurfaceToStation: (stationId) => {

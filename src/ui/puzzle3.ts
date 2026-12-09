@@ -4,6 +4,7 @@ import {
   OBSERVATION_LOCAL_MONTHS,
   type DiveTier,
 } from "../config/balance";
+import { settleDiveTier } from "../game/puzzles/dive";
 import type { RunActionResult, RunEvent } from "../game/run";
 import type { GameState } from "../game/types";
 import { elapsedMonthsFar } from "../physics/timeDilation";
@@ -95,6 +96,24 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
   grid.setAttribute("role", "group");
   grid.setAttribute("aria-label", "下潜档位");
 
+  // 交换确认条：把“三组数字变化”转译为“我在用船队流逝的岁月换燃料”的明确签字时刻
+  const exchange = document.createElement("div");
+  exchange.className = "dive-exchange";
+  exchange.hidden = true;
+  exchange.setAttribute("aria-live", "polite");
+
+  const exchangeHeadline = document.createElement("p");
+  exchangeHeadline.className = "dive-exchange-headline";
+
+  const exchangeDetail = document.createElement("p");
+  exchangeDetail.className = "dive-exchange-detail";
+
+  const exchangeWarning = document.createElement("p");
+  exchangeWarning.className = "dive-exchange-warning";
+  exchangeWarning.hidden = true;
+
+  exchange.append(exchangeHeadline, exchangeDetail, exchangeWarning);
+
   const forecast = document.createElement("div");
   forecast.className = "dive-forecast";
   forecast.hidden = true;
@@ -164,7 +183,7 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
   const confirmButton = document.createElement("button");
   confirmButton.type = "button";
   confirmButton.className = "dive-confirm";
-  confirmButton.textContent = "确认下潜";
+  confirmButton.textContent = "先选一档交换方案";
   confirmButton.disabled = true;
 
   actions.append(forecastButton, confirmButton, status);
@@ -192,16 +211,74 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
     forecastButton.textContent = "导航 AI 推演";
   };
 
+  const updateExchangePreview = (view: TierView): void => {
+    const state = options.getState();
+    const preview = settleDiveTier(state, view.tier);
+    const settlement = preview.events.find(
+      (event): event is Extract<typeof event, { type: "fuelSettlement" }> =>
+        event.type === "fuelSettlement",
+    );
+    const netFuel = settlement?.netKms ?? view.tier.fuelSavedKms;
+    const creditedFuel = settlement?.creditedKms ?? view.tier.fuelSavedKms;
+    const penaltyFuel = settlement?.penaltyKms ?? 0;
+    const truncated = creditedFuel < view.tier.fuelSavedKms - 0.0005;
+    const nextTime = preview.state.timeYears;
+    const nextFuel = preview.state.fuelKms;
+    const extraMonths = Math.max(0, view.monthsFar - OBSERVATION_LOCAL_MONTHS);
+
+    const fuelClause =
+      penaltyFuel > 0.0005
+        ? `${formatSigned(netFuel, 2)} km/s 净燃料（含低认知惩罚 −${penaltyFuel.toFixed(2)}）`
+        : truncated
+          ? `${formatSigned(creditedFuel, 2)} km/s 实际到账（受上限 ${state.fuelCapKms.toFixed(1)} 截断）`
+          : `${formatSigned(creditedFuel, 2)} km/s 燃料`;
+
+    exchangeHeadline.textContent =
+      `你在做这笔交换：用船队流逝的 ${view.yearsFar.toFixed(2)} 年，换取 ${fuelClause}。`;
+    exchangeDetail.textContent =
+      `你在井底悬停 ${OBSERVATION_LOCAL_MONTHS} 个月，远处船队已过 ${view.monthsFar.toFixed(1)} 个月` +
+      `（多老去 ${extraMonths.toFixed(1)} 个月）；燃料 ${state.fuelKms.toFixed(2)} → ${nextFuel.toFixed(2)} km/s，` +
+      `倒计时 ${state.timeYears.toFixed(2)} → ${nextTime.toFixed(2)} 年。`;
+
+    exchange.classList.remove("is-warn", "is-danger");
+    if (nextTime <= 0.0005) {
+      exchange.classList.add("is-danger");
+      exchangeWarning.textContent = "警告：此档会直接耗尽船队等待窗口，触发「迟到」结局。";
+      exchangeWarning.hidden = false;
+    } else if (nextTime < 0.5) {
+      exchange.classList.add("is-warn");
+      exchangeWarning.textContent = "提示：签字后倒计时不足半年，后续容错空间极小。";
+      exchangeWarning.hidden = false;
+    } else if (truncated) {
+      exchange.classList.add("is-warn");
+      exchangeWarning.textContent =
+        `提示：当前油箱上限 ${state.fuelCapKms.toFixed(1)} km/s，溢出省油不会入账，可考虑浅潜少卖时间。`;
+      exchangeWarning.hidden = false;
+    } else {
+      exchangeWarning.hidden = true;
+    }
+
+    exchange.hidden = false;
+    confirmButton.textContent = `用船队 ${view.yearsFar.toFixed(2)} 年，换 ${formatSigned(netFuel, 2)} km/s`;
+  };
+
   const applySelection = (index: number): void => {
     if (confirmed) return;
     selectedIndex = index;
     for (const button of tierButtons) {
       button.setAttribute("aria-pressed", String(button.dataset.tierIndex === String(index)));
     }
+    const view = tierViews[index];
+    if (view !== undefined) {
+      updateExchangePreview(view);
+    }
     confirmButton.disabled = false;
     status.textContent = "";
     refreshForecastButton();
-    options.onPreviewTier?.(tierViews[index]?.tier.rOverRs ?? 1.5);
+    options.onPreviewTier?.(view?.tier.rOverRs ?? 1.5);
+    if (typeof confirmButton.scrollIntoView === "function") {
+      confirmButton.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   };
 
   const renderForecast = (view: TierView): void => {
@@ -295,6 +372,7 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
       "膨胀比例只由 r/r_s 决定，与黑洞质量无关。";
     restate.hidden = false;
     continueButton.hidden = false;
+    confirmButton.textContent = "已签字下潜";
     status.textContent = "档位已锁定。";
   });
 
@@ -340,7 +418,7 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
 
   refreshForecastButton();
 
-  panel.append(premise, grid, actions, forecast, restate);
+  panel.append(premise, grid, exchange, actions, forecast, restate);
   return panel;
 }
 

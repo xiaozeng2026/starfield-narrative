@@ -18,8 +18,10 @@ export type FlightLeg = "toWell" | "toPlanet";
 
 export interface FlightTelemetry {
   readonly remainingM: number;
+  readonly etaSeconds: number;
   readonly speedMps: number;
   readonly boostActive: boolean;
+  readonly autopilotActive: boolean;
   readonly warningCount: number;
 }
 
@@ -60,6 +62,8 @@ export interface FlightSystem {
   stop(): void;
   isActive(): boolean;
   setInput(steerX: number, steerY: number, boost: boolean): void;
+  setAutopilot(enabled: boolean): void;
+  isAutopilot(): boolean;
   update(deltaSeconds: number, nowMs: number): FlightSnapshot;
   dispose(): void;
 }
@@ -143,6 +147,65 @@ export function createFlightSystem(hooks: FlightHooks): FlightSystem {
   let collisionSerial = 0;
   let steerX = 0;
   let steerY = 0;
+  let autopilot = false;
+
+  const computeEtaSeconds = (): number => {
+    const distToDock = Math.max(0, FLIGHT_LEG_DISTANCE_M - FLIGHT_DOCK_DISTANCE_M - traveledM);
+    return distToDock / Math.max(1, speedMps);
+  };
+
+  /** 自动巡航避障：沿信标匀速巡航，提前横向/纵向绕开前方障碍。 */
+  const computeAutopilotSteer = (): { readonly x: number; readonly y: number } => {
+    const safeLimitX = LANE_HALF_WIDTH_M - 4.5;
+    const safeLimitY = LANE_HALF_HEIGHT_M - 2.5;
+    let threat: FlightObstacle | null = null;
+    let nearestDeltaZ = Infinity;
+
+    for (const obstacle of obstacles) {
+      if (obstacle.hit) continue;
+      const deltaZ = obstacle.distanceM - traveledM;
+      if (deltaZ < -4 || deltaZ > 300) continue;
+      const clearance = obstacle.radiusM + SHIP_RADIUS_M + 4.0;
+      if (Math.hypot(obstacle.xM - lateralM, obstacle.yM - verticalM) >= clearance) continue;
+      if (deltaZ < nearestDeltaZ) {
+        nearestDeltaZ = deltaZ;
+        threat = obstacle;
+      }
+    }
+
+    if (threat === null) {
+      return {
+        x: clamp(-lateralM / 12, -0.45, 0.45),
+        y: clamp(-verticalM / 8, -0.45, 0.45),
+      };
+    }
+
+    const dx = lateralM - threat.xM;
+    const dy = verticalM - threat.yM;
+    const roomRight = safeLimitX - threat.xM;
+    const roomLeft = threat.xM + safeLimitX;
+    let dirX = dx >= 0 ? 1 : -1;
+    if (Math.abs(dx) < 1.5) {
+      dirX = roomRight >= roomLeft ? 1 : -1;
+    } else if (dirX > 0 && roomRight < threat.radiusM + SHIP_RADIUS_M + 3) {
+      dirX = -1;
+    } else if (dirX < 0 && roomLeft < threat.radiusM + SHIP_RADIUS_M + 3) {
+      dirX = 1;
+    }
+
+    const roomUp = safeLimitY - threat.yM;
+    const roomDown = threat.yM + safeLimitY;
+    let dirY = dy >= 0 ? 1 : -1;
+    if (Math.abs(dy) < 1.0) {
+      dirY = roomUp >= roomDown ? 1 : -1;
+    } else if (dirY > 0 && roomUp < threat.radiusM + SHIP_RADIUS_M + 2) {
+      dirY = -1;
+    } else if (dirY < 0 && roomDown < threat.radiusM + SHIP_RADIUS_M + 2) {
+      dirY = 1;
+    }
+
+    return { x: dirX, y: dirY * 0.85 };
+  };
 
   const snapshot = (): FlightSnapshot => ({
     active,
@@ -180,8 +243,10 @@ export function createFlightSystem(hooks: FlightHooks): FlightSystem {
     flushFuel();
     hooks.onHud({
       remainingM,
+      etaSeconds: 0,
       speedMps,
       boostActive: false,
+      autopilotActive: autopilot,
       warningCount: 0,
     });
     const done = completion;
@@ -198,8 +263,10 @@ export function createFlightSystem(hooks: FlightHooks): FlightSystem {
     fuelAccumulator = 0;
     hooks.onHud({
       remainingM: Math.max(0, FLIGHT_LEG_DISTANCE_M - traveledM),
+      etaSeconds: computeEtaSeconds(),
       speedMps,
       boostActive: false,
+      autopilotActive: autopilot,
       warningCount: 0,
     });
   };
@@ -216,6 +283,7 @@ export function createFlightSystem(hooks: FlightHooks): FlightSystem {
     lateralVelocity = 0;
     verticalVelocity = 0;
     boost = false;
+    autopilot = false;
     fuelAccumulator = 0;
     hudAccumulator = 0;
     warningCount = 0;
@@ -226,14 +294,19 @@ export function createFlightSystem(hooks: FlightHooks): FlightSystem {
     if (!active) return snapshot();
     const dt = clamp(deltaSeconds, 0, 0.05);
 
-    const targetSpeed = boost ? FLIGHT_BOOST_SPEED_MPS : FLIGHT_CRUISE_SPEED_MPS;
+    const effectiveBoost = autopilot ? false : boost;
+    const autoSteer = autopilot ? computeAutopilotSteer() : null;
+    const effectiveSteerX = autoSteer !== null ? autoSteer.x : steerX;
+    const effectiveSteerY = autoSteer !== null ? autoSteer.y : steerY;
+
+    const targetSpeed = effectiveBoost ? FLIGHT_BOOST_SPEED_MPS : FLIGHT_CRUISE_SPEED_MPS;
     speedMps += clamp(targetSpeed - speedMps, -160 * dt, 160 * dt);
     traveledM += speedMps * dt;
 
     lateralVelocity +=
-      (steerX * STEER_SPEED_X_MPS - lateralVelocity) * Math.min(1, dt * STEER_DAMPING);
+      (effectiveSteerX * STEER_SPEED_X_MPS - lateralVelocity) * Math.min(1, dt * STEER_DAMPING);
     verticalVelocity +=
-      (steerY * STEER_SPEED_Y_MPS - verticalVelocity) * Math.min(1, dt * STEER_DAMPING);
+      (effectiveSteerY * STEER_SPEED_Y_MPS - verticalVelocity) * Math.min(1, dt * STEER_DAMPING);
     lateralM += lateralVelocity * dt;
     verticalM += verticalVelocity * dt;
 
@@ -246,7 +319,8 @@ export function createFlightSystem(hooks: FlightHooks): FlightSystem {
       verticalVelocity *= 0.2;
     }
 
-    fuelAccumulator += (boost ? FLIGHT_BOOST_FUEL_PER_SEC_KMS : FLIGHT_CRUISE_FUEL_PER_SEC_KMS) * dt;
+    fuelAccumulator +=
+      (effectiveBoost ? FLIGHT_BOOST_FUEL_PER_SEC_KMS : FLIGHT_CRUISE_FUEL_PER_SEC_KMS) * dt;
     emitFuel();
     // onFuelBurn 可能在外部触发 stop()；停飞后不得继续遍历或派发。
     if (!active) return snapshot();
@@ -276,8 +350,10 @@ export function createFlightSystem(hooks: FlightHooks): FlightSystem {
       hudAccumulator = 0;
       hooks.onHud({
         remainingM: Math.max(0, FLIGHT_LEG_DISTANCE_M - traveledM),
+        etaSeconds: computeEtaSeconds(),
         speedMps,
-        boostActive: boost,
+        boostActive: effectiveBoost,
+        autopilotActive: autopilot,
         warningCount,
       });
     }
@@ -297,6 +373,10 @@ export function createFlightSystem(hooks: FlightHooks): FlightSystem {
       steerY = clamp(steerYValue, -1, 1);
       boost = boostValue;
     },
+    setAutopilot: (enabled) => {
+      autopilot = enabled;
+    },
+    isAutopilot: () => autopilot,
     update,
     dispose: stop,
   };
