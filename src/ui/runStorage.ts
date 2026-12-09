@@ -49,6 +49,11 @@ export type RunArchiveLoadResult =
   | { readonly kind: "ok"; readonly saved: SavedRunV2; readonly migratedFromV1: boolean }
   | { readonly kind: "empty" }
   | { readonly kind: "legacyAmbiguous"; readonly rawJson: string; readonly reason: string }
+  | {
+      readonly kind: "migrationWriteFailed";
+      readonly rawJson: string;
+      readonly reason: string;
+    }
   | { readonly kind: "unsupportedVersion"; readonly rawJson: string; readonly version: unknown }
   | { readonly kind: "corrupted"; readonly rawJson: string | null; readonly reason: string };
 
@@ -472,12 +477,20 @@ export function loadRunArchive(storage?: StorageLike | null): RunArchiveLoadResu
 
   // 迁移成功后再写 sfs:v2；写入成功才清理旧 sfs:v1，防止迁移半途丢档
   const saveRes = saveRunArchive(migrated.saved, target);
-  if (saveRes.ok) {
-    try {
-      target.removeItem(LEGACY_V1_STORAGE_KEY);
-    } catch {
-      // 忽略清理失败
-    }
+  if (!saveRes.ok) {
+    return {
+      kind: "migrationWriteFailed",
+      rawJson: rawV1,
+      reason:
+        saveRes.reason === "unavailable"
+          ? "存储不可用，迁移未写入 sfs:v2；已保留 sfs:v1"
+          : "写入 sfs:v2 失败；已保留 sfs:v1",
+    };
+  }
+  try {
+    target.removeItem(LEGACY_V1_STORAGE_KEY);
+  } catch {
+    // 忽略清理失败
   }
   return { kind: "ok", saved: migrated.saved, migratedFromV1: true };
 }

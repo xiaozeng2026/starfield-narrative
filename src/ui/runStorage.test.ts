@@ -209,6 +209,28 @@ describe("runStorage (R4-4B + R5) 规范存档、跨字段校验与 v1 迁移", 
     expect(storage.getItem(LEGACY_KEY)).toBe(raw);
   });
 
+  it("旧档迁移写入 sfs:v2 失败时保留 sfs:v1 并返回 migrationWriteFailed", () => {
+    const v1 = makeLegacyV1({ lineIndex: 2 });
+    const raw = JSON.stringify(v1);
+    const failingStorage: StorageLike = {
+      getItem: (key) => (key === LEGACY_KEY ? raw : null),
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => {
+        throw new Error("must not remove legacy archive after failed migration");
+      },
+    };
+
+    const loaded = loadRunArchive(failingStorage);
+    expect(loaded.kind).toBe("migrationWriteFailed");
+    if (loaded.kind === "migrationWriteFailed") {
+      expect(loaded.rawJson).toBe(raw);
+    }
+    expect(failingStorage.getItem(LEGACY_KEY)).toBe(raw);
+    expect(failingStorage.getItem(RUN_STORAGE_KEY)).toBeNull();
+  });
+
   it("saveRunArchive 在存储拒绝/配额不足时返回 write-failed，不抛异常", () => {
     const failingStorage: StorageLike = {
       getItem: () => null,
