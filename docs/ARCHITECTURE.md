@@ -16,7 +16,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：非首屏弹窗与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 76.64 kB gzip，主样式 8.13 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 76.99 kB gzip，主样式 8.17 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -279,7 +279,7 @@ flowchart TD
 | `package.json` | 21 | 版本 1.1.0、脚本、唯一运行时依赖 `three` |
 | `tsconfig.json` | 14 | TypeScript 严格模式配置 |
 | `vite.config.ts` | 34 | `base: "./"`、three vendor 分包 |
-| `CHANGELOG.md` | 48 | v1.0.0 → v1.2.0-rc 变更记录 |
+| `CHANGELOG.md` | 49 | v1.0.0 → v1.2.0-rc 变更记录 |
 | `README.md` | 101 | 评委入口文档：项目动机、3 张实机画面、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
 | `SPEC.md` | 431 | 需求规格与验收标准 |
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
@@ -382,25 +382,25 @@ flowchart TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/ui/app.ts` | 1644 | 唯一组合根：封面、推进、谜题、飞行、自动巡航、EVA、存档、试玩回执、设置、音效与动态弹窗接线 |
+| `src/ui/app.ts` | 1651 | 唯一组合根：封面、推进、谜题、飞行、自动巡航、EVA、存档、试玩回执、设置、音效与动态弹窗接线 |
 | `src/ui/titleScreen.ts` | 232 | 开场封面、继续/开始、科学口径抽屉、旧档警告与原始 JSON 导出 |
 | `src/ui/player.ts` | 109 | 叙事行游标、深度切换与 `setNodeId` |
 | `src/ui/typewriter.ts` | 107 | 逐字播放、`onTick`、瞬时全文 |
-| `src/ui/puzzle1.ts` | 148 | 光谱定星交互，经注入回调提交 |
+| `src/ui/puzzle1.ts` | 151 | 光谱定星交互，经注入回调提交 |
 | `src/ui/puzzle2.ts` | 124 | 引力弹弓交互，经注入回调提交 |
-| `src/ui/puzzle3.ts` | 437 | 时间膨胀下潜交互、直白“时间换燃料”交换确认条与动态确认按钮 |
-| `src/ui/puzzle4.ts` | 371 | 凌星与大气判读交互，经注入回调提交 |
-| `src/ui/ending.ts` | 287 | 结局面板、最终抉择与一键复制匿名试玩回执 |
+| `src/ui/puzzle3.ts` | 457 | 时间膨胀下潜交互、直白“时间换燃料”交换确认条（含离井燃料预警）与动态确认按钮 |
+| `src/ui/puzzle4.ts` | 374 | 凌星与大气判读交互，经注入回调提交 |
+| `src/ui/ending.ts` | 298 | 结局面板、最终抉择（逐项标示第三结局解锁条件）与一键复制匿名试玩回执 |
 | `src/ui/resources.ts` | 133 | 燃料 / 时间 / 认知遥测 |
-| `src/ui/surfaceSurvey.ts` | 558 | EVA 站点面板、采样、轨道探针 |
+| `src/ui/surfaceSurvey.ts` | 569 | EVA 站点面板、采样、轨道探针 |
 | `src/ui/storage.ts` | 268 | 旧版 `sfs:v1` 原始读写兼容层 |
 | `src/ui/runStorage.ts` | 525 | `sfs:v2` 规范存档、跨字段校验、旧档迁移（含写入失败保留）与原档导出 |
 | `src/ui/runStorage.test.ts` | 253 | 往返、拒绝、歧义迁移、迁移写入失败与原档保留测试 |
 | `src/ui/settings.ts` | 341 | `sfs:settings:v1`、设置弹窗（含焦点陷阱）、导出与重开 |
 | `src/ui/focusTrap.ts` | 92 | 模态框无障碍焦点陷阱（Tab 循环锁定与关闭归还焦点） |
 | `src/ui/focusTrap.test.ts` | 26 | 焦点陷阱端点循环与越界拉回单元测试 |
-| `src/ui/quizModal.ts` | 326 | 航前 / 航后科普快测模态框（按需分包、焦点陷阱与 Space 隔离） |
-| `src/ui/missionReport.ts` | 736 | 结案任务报告、1080×1920 离屏海报、移动端 Web Share/Blob 导出与试玩回执复制（按需分包） |
+| `src/ui/quizModal.ts` | 327 | 航前 / 航后科普快测模态框（按需分包、焦点陷阱与 Space 隔离） |
+| `src/ui/missionReport.ts` | 737 | 结案任务报告、1080×1920 离屏海报、移动端 Web Share/Blob 导出与试玩回执复制（按需分包） |
 | `src/ui/missionReport.test.ts` | 105 | 任务报告数值、Web Share 优先与 Blob 下载降级测试 |
 | `src/ui/sanitize.ts` | 27 | 行星命名清洗 |
 | `src/ui/storage.test.ts` | 210 | 存档损坏、越界、伪造 id、隐私模式测试 |
@@ -442,7 +442,7 @@ flowchart TD
 
 | 文件 | 行数 / 字节 | 职责 |
 |---|---:|---|
-| `styles/tokens.css` | 3437 | 全站设计令牌、布局、谜题交换条、飞行巡航、EVA 移动端底置、设置与提示条样式 |
+| `styles/tokens.css` | 3450 | 全站设计令牌、布局、谜题交换条、飞行巡航、EVA 移动端底置、设置与提示条样式 |
 | `public/manifest.webmanifest` | 33 | 相对路径 PWA manifest |
 | `public/sw.js` | 98 | 绕过 sw.js 自身缓存、导航与 manifest 网络优先、静态资源缓存优先、旧缓存清理 |
 | `public/_headers` | 17 | CSP、安全响应头与静态缓存策略 |
@@ -464,11 +464,11 @@ flowchart TD
 |---|---:|---|
 | 测试文件 | 36 | `npm run verify` |
 | 测试项 | 330 | `npm run verify` |
-| 业务主包 gzip | 76.64 kB | `check-budget.mjs`（Node zlib；三弹窗与 `canvas2dFallback` 按需拆包） |
-| 业务异步分包 gzip | 16.53 kB（4 chunks） | `check-budget.mjs`（Node zlib） |
-| 主样式 gzip | 8.13 kB | `check-budget.mjs`（Node zlib） |
+| 业务主包 gzip | 76.99 kB | `check-budget.mjs`（Node zlib；三弹窗与 `canvas2dFallback` 按需拆包） |
+| 业务异步分包 gzip | 16.59 kB（4 chunks） | `check-budget.mjs`（Node zlib） |
+| 主样式 gzip | 8.17 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
-| 构建体积（Vite 报告） | app 229.52 kB / gzip 78.81 kB；CSS 43.75 kB / gzip 8.36 kB；按需分包 quizModal 1.96 / codex 4.22 / missionReport 5.14 / canvas2dFallback 5.58 kB gzip | `npm run build` |
+| 构建体积（Vite 报告） | app 230.82 kB / gzip 79.17 kB；CSS 43.91 kB / gzip 8.39 kB；按需分包 quizModal 1.98 / codex 4.23 / missionReport 5.19 / canvas2dFallback 5.58 kB gzip | `npm run build` |
 | 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 

@@ -84,11 +84,11 @@ flowchart LR
 |---|---|---|
 | 单元测试 | 36 个测试文件 / 330 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
-| 首屏业务主包（gzip） | `76.64 kB`（余量 `3.36 kB`） | ≤ `80 kB` |
-| 按需拆包（gzip） | `quizModal 1.96 kB`、`codex 4.22 kB`、`missionReport 5.14 kB`、`canvas2dFallback 5.58 kB`（合计 `16.53 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
-| 主样式（gzip） | `8.13 kB` | ≤ `15 kB`，无 `backdrop-filter` |
+| 首屏业务主包（gzip） | `76.99 kB`（余量 `3.01 kB`） | ≤ `80 kB` |
+| 按需拆包（gzip） | `quizModal 1.98 kB`、`codex 4.23 kB`、`missionReport 5.19 kB`、`canvas2dFallback 5.58 kB`（合计 `16.59 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
+| 主样式（gzip） | `8.17 kB` | ≤ `15 kB`，无 `backdrop-filter` |
 | Three.js 分包（gzip） | `three-core 138.82 kB`、`three-addons 4.54 kB` | 独立 vendor 缓存 |
-| 浏览器实测 | `1280×800` 与 `390×844` 双视口全链路 0 控制台报错；WebGL2 路径零请求 `canvas2dFallback`；覆盖起航/飞行中刷新恢复、自动巡航零碰撞到达、黑洞交换确认、EVA 底置适配与结局回执复制 | 无控制台报错 |
+| 浏览器实测 | `1280×800` 与 `390×844` 双视口 5 路径多分支自动化仿真压测 0 控制台报错（覆盖第三结局、连环误判、滞留硬结局、气态巨行星轨道探针与飞行中刷新恢复） | 无控制台报错 |
 
 ## 已知边界
 
