@@ -2016,14 +2016,6 @@ body,
     max-height: 34dvh;
     overflow-y: auto;
   }
-
-  .quality-toast {
-    top: auto;
-    bottom: 16px;
-    width: calc(100vw - 24px);
-    max-width: 360px;
-    justify-content: space-between;
-  }
 }
 
 /* ==========================================================================
@@ -2948,6 +2940,17 @@ body,
 
 .quality-toast-btn:hover {
   background: var(--line);
+}
+
+@media (max-width: 479px) {
+  /* 必须位于 .quality-toast 基础规则之后，显式清掉 bottom 避免被拉伸成全屏浮层；置于窄屏顶栏(147px)之下、不遮挡遥测与底部叙事区 */
+  .quality-toast {
+    top: 154px;
+    bottom: auto;
+    width: calc(100vw - 24px);
+    max-width: 360px;
+    justify-content: space-between;
+  }
 }
 
 /* ==========================================================================
