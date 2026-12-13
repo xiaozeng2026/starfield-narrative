@@ -84,8 +84,8 @@ flowchart LR
 |---|---|---|
 | 单元测试 | 36 个测试文件 / 330 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
-| 首屏业务主包（gzip） | `76.99 kB`（余量 `3.01 kB`） | ≤ `80 kB` |
-| 按需拆包（gzip） | `quizModal 1.98 kB`、`codex 4.23 kB`、`missionReport 5.19 kB`、`canvas2dFallback 5.58 kB`（合计 `16.59 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
+| 首屏业务主包（gzip） | `77.00 kB`（余量 `3.00 kB`） | ≤ `80 kB` |
+| 按需拆包（gzip） | `quizModal 1.98 kB`、`codex 4.22 kB`、`missionReport 5.19 kB`、`canvas2dFallback 5.58 kB`（合计 `16.59 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
 | 主样式（gzip） | `8.17 kB` | ≤ `15 kB`，无 `backdrop-filter` |
 | Three.js 分包（gzip） | `three-core 138.82 kB`、`three-addons 4.54 kB` | 独立 vendor 缓存 |
 | 浏览器实测 | `1280×800` 与 `390×844` 双视口 5 路径多分支自动化仿真压测 0 控制台报错（覆盖第三结局、连环误判、滞留硬结局、气态巨行星轨道探针与飞行中刷新恢复） | 无控制台报错 |

@@ -16,7 +16,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：非首屏弹窗与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 76.99 kB gzip，主样式 8.17 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 77.00 kB gzip，主样式 8.17 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -279,7 +279,7 @@ flowchart TD
 | `package.json` | 21 | 版本 1.1.0、脚本、唯一运行时依赖 `three` |
 | `tsconfig.json` | 14 | TypeScript 严格模式配置 |
 | `vite.config.ts` | 34 | `base: "./"`、three vendor 分包 |
-| `CHANGELOG.md` | 49 | v1.0.0 → v1.2.0-rc 变更记录 |
+| `CHANGELOG.md` | 50 | v1.0.0 → v1.2.0-rc 变更记录 |
 | `README.md` | 101 | 评委入口文档：项目动机、3 张实机画面、30 秒启动、架构速览、科学三级口径、实测指标与已知边界 |
 | `SPEC.md` | 431 | 需求规格与验收标准 |
 | `SPEC.旧版-备份.md` | 60 | 旧版规格备份 |
@@ -442,7 +442,7 @@ flowchart TD
 
 | 文件 | 行数 / 字节 | 职责 |
 |---|---:|---|
-| `styles/tokens.css` | 3450 | 全站设计令牌、布局、谜题交换条、飞行巡航、EVA 移动端底置、设置与提示条样式 |
+| `styles/tokens.css` | 3453 | 全站设计令牌、布局、谜题交换条、飞行巡航、EVA 移动端底置、设置与提示条样式 |
 | `public/manifest.webmanifest` | 33 | 相对路径 PWA manifest |
 | `public/sw.js` | 98 | 绕过 sw.js 自身缓存、导航与 manifest 网络优先、静态资源缓存优先、旧缓存清理 |
 | `public/_headers` | 17 | CSP、安全响应头与静态缓存策略 |
@@ -464,11 +464,11 @@ flowchart TD
 |---|---:|---|
 | 测试文件 | 36 | `npm run verify` |
 | 测试项 | 330 | `npm run verify` |
-| 业务主包 gzip | 76.99 kB | `check-budget.mjs`（Node zlib；三弹窗与 `canvas2dFallback` 按需拆包） |
+| 业务主包 gzip | 77.00 kB | `check-budget.mjs`（Node zlib；三弹窗与 `canvas2dFallback` 按需拆包） |
 | 业务异步分包 gzip | 16.59 kB（4 chunks） | `check-budget.mjs`（Node zlib） |
 | 主样式 gzip | 8.17 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
-| 构建体积（Vite 报告） | app 230.82 kB / gzip 79.17 kB；CSS 43.91 kB / gzip 8.39 kB；按需分包 quizModal 1.98 / codex 4.23 / missionReport 5.19 / canvas2dFallback 5.58 kB gzip | `npm run build` |
+| 构建体积（Vite 报告） | app 230.82 kB / gzip 79.17 kB；CSS 43.93 kB / gzip 8.40 kB；按需分包 quizModal 1.98 / codex 4.22 / missionReport 5.19 / canvas2dFallback 5.58 kB gzip | `npm run build` |
 | 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 
