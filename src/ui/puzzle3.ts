@@ -1,24 +1,25 @@
 import {
   DIVE_TIERS,
-  FUEL_CORRECTION_KMS,
-  FUEL_DEPART_WELL_KMS,
-  FUEL_FAIL_BELOW_KMS,
-  FUEL_RESUPPLY_KMS,
   MONTHS_PER_YEAR,
   OBSERVATION_LOCAL_MONTHS,
   type DiveTier,
 } from "../config/balance";
 import { settleDiveTier } from "../game/puzzles/dive";
-import { SECOND_LEG_CORRECTION_STEPS, type RunActionResult, type RunEvent } from "../game/run";
+import {
+  MIN_FUEL_TO_DEPART_WELL_KMS,
+  type RunActionResult,
+  type RunEvent,
+} from "../game/run";
 import type { GameState } from "../game/types";
 import { elapsedMonthsFar } from "../physics/timeDilation";
 
-/** 第二段起航（补给后离井 + 3 次航道修正）后仍高于滞留线所需的下潜后最低燃料。 */
-const MIN_FUEL_TO_DEPART_WELL_KMS =
-  FUEL_DEPART_WELL_KMS +
-  SECOND_LEG_CORRECTION_STEPS * FUEL_CORRECTION_KMS -
-  FUEL_RESUPPLY_KMS +
-  FUEL_FAIL_BELOW_KMS;
+/**
+ * 下潜结算后的燃料是否还够走完第二段（离井 + 3 次修正 + 基础巡航 + 滞留余量）。
+ * 阈值来源见 game/run/constants.ts；此处只做比较，不再本地重算。
+ */
+export function isDepartWellFuelSafe(nextFuelKms: number): boolean {
+  return nextFuelKms >= MIN_FUEL_TO_DEPART_WELL_KMS - 0.0005;
+}
 
 export type Puzzle3Options = {
   getState: () => GameState;
@@ -74,6 +75,14 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
   const premise = document.createElement("div");
   premise.className = "dive-premise";
 
+  // 大白话任务：先讲清「这一关在拿什么换什么」，再给物理前提
+  const taskBrief = document.createElement("p");
+  taskBrief.className = "puzzle-brief";
+  taskBrief.textContent =
+    `任务 · 黑洞下潜：r/r_s 越小离黑洞越近，省下的燃料越多，但远处船队老得越快；` +
+    `下潜后至少要给逃离引力井与巡航留出 ${MIN_FUEL_TO_DEPART_WELL_KMS.toFixed(2)} km/s，` +
+    `所以这一关是拿时间换燃料。`;
+
   const premiseLine = document.createElement("p");
   premiseLine.className = "dive-premise-line";
   const premiseLabel = document.createElement("span");
@@ -96,7 +105,7 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
   premiseBalance.className = "dive-premise-line dive-premise-note";
   premiseBalance.textContent = "「省燃料」属于游戏平衡数值；时间那一列才是由公式算出的。";
 
-  premise.append(premiseLine, premiseMass, premiseBalance);
+  premise.append(taskBrief, premiseLine, premiseMass, premiseBalance);
 
   const status = document.createElement("p");
   status.className = "dive-status";
@@ -256,7 +265,7 @@ export function createPuzzle3(options: Puzzle3Options): HTMLElement {
       exchange.classList.add("is-danger");
       exchangeWarning.textContent = "警告：此档会直接耗尽船队等待窗口，触发「迟到」结局。";
       exchangeWarning.hidden = false;
-    } else if (nextFuel < MIN_FUEL_TO_DEPART_WELL_KMS - 0.0005) {
+    } else if (!isDepartWellFuelSafe(nextFuel)) {
       exchange.classList.add("is-danger");
       exchangeWarning.textContent =
         `警告：换完后燃料仅 ${nextFuel.toFixed(2)} km/s，下一航段逃离引力井需至少 ` +

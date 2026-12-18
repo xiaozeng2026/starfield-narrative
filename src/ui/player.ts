@@ -21,6 +21,8 @@ export type Player = {
   getDepth: () => NarrativeDepth;
   getIndex: () => number;
   onChange: (listener: (change: PlayerChange) => void) => void;
+  /** 重发当前句：供状态回滚后重绘，不改变 index 与 depth。 */
+  refresh: () => void;
 };
 
 function groupById(lines: readonly NarrativeLine[]): LineGroup[] {
@@ -103,6 +105,9 @@ export function createPlayer(
     },
     onChange(listener: (change: PlayerChange) => void): void {
       listeners.add(listener);
+      emit();
+    },
+    refresh(): void {
       emit();
     },
   };

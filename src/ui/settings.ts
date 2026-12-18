@@ -165,10 +165,10 @@ export function createSettingsModal(options: SettingsModalOptions): SettingsModa
   soundLabel.className = "settings-label-col";
   const soundName = document.createElement("span");
   soundName.className = "settings-label";
-  soundName.textContent = "舰桥声景与音效";
+  soundName.textContent = "舰桥声景与老者朗读";
   const soundDesc = document.createElement("span");
   soundDesc.className = "settings-desc";
-  soundDesc.textContent = "Web Audio 实时合成（舱内底噪、黑洞共振与按键反馈）";
+  soundDesc.textContent = "Web Audio 实时合成 + 老者航行日志朗读（同一开关与音量）";
   soundLabel.append(soundName, soundDesc);
 
   const soundControls = document.createElement("div");
@@ -191,7 +191,8 @@ export function createSettingsModal(options: SettingsModalOptions): SettingsModa
   volumeSlider.setAttribute("aria-label", "主音量");
   volumeSlider.addEventListener("input", () => {
     const vol = Number(volumeSlider.value) / 100;
-    options.onChange({ ...options.getSettings(), volume: vol, soundEnabled: vol > 0 });
+    // 只改音量，不隐式篡改开关语义：拖到 0 不等于玩家关掉了声景开关。
+    options.onChange({ ...options.getSettings(), volume: vol });
     sync();
   });
 

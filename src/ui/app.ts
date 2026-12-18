@@ -5,8 +5,13 @@ import type { EndingId } from "../../content/endings";
 import { fillTemplate } from "../../content/fill";
 import type { NarrativeLine } from "../../content/schema";
 import {
+  ASTEROID_HIT_FUEL_COST_KMS,
   COGNITION_LOW_THRESHOLD,
   DIVE_TIERS,
+  FUEL_APPROACH_WELL_KMS,
+  FUEL_ESCAPE_KMS,
+  FUEL_FAIL_BELOW_KMS,
+  FUEL_RESUPPLY_KMS,
   OBSERVATION_LOCAL_MONTHS,
   PUZZLE4_EVIDENCE_TOTAL,
 } from "../config/balance";
@@ -40,19 +45,22 @@ import {
   createInitialRunState,
   derivePhase,
   FORECAST_QUOTA,
+  SECOND_LEG_NET_FUEL_KMS,
   type FlightLeg,
   type RunAction,
   type RunActionResult,
   type RunState,
 } from "../game/run";
+import { canRollbackTo, recordActCheckpoint, type ActCheckpoint } from "../game/actCheckpoint";
 import type { Ending, FinalChoice, GameState } from "../game/types";
 import { PLANETS } from "../game/puzzles/fixtures";
 import { elapsedMonthsFar } from "../physics/timeDilation";
 import { createSoundEngine } from "../audio/soundEngine";
+import { createVoicePlayer } from "../audio/voicePlayer";
 import { mount as mountScene, type QualityTier, type SceneEnvironment, type SurfaceStationId } from "../scene3d/index";
 import { QUALITY_PRESETS } from "../scene3d/quality";
 import type { CodexModalHandle } from "./codex";
-import { createEndingPanel, createFinalChoicePanel } from "./ending";
+import { createEndingPanel, createFinalChoicePanel, describeRecoveryHint } from "./ending";
 import type { MissionReportInput, MissionReportModalHandle } from "./missionReport";
 import { createPlayer, type NarrativeDepth, type PlayerChange } from "./player";
 import { createPuzzle1 } from "./puzzle1";
@@ -76,11 +84,21 @@ import {
   saveSettings,
   type AppSettings,
 } from "./settings";
-import { createOrbitProbePanel, createSurfaceSurvey, type OrbitProbePanelHandle, type SurfaceSurveyHandle } from "./surfaceSurvey";
+// 第三幕才用到的实地探勘整体走动态 import，类型仍然静态引入（编译期擦除，不进主包）
+import type {
+  OrbitProbePanelHandle,
+  SurfaceSurveyHandle,
+} from "./surfaceSurvey";
 import { createTitleScreen, type TitleArchiveWarning, type TitleScreenHandle } from "./titleScreen";
 import { createTypewriter } from "./typewriter";
 
 const DEPTHS: readonly NarrativeDepth[] = [1, 2, 3];
+/** 深度按钮中文化：故事 = 深度 1，简述 = 2，数据 = 3。移动端不再只剩孤立数字。 */
+const DEPTH_LABELS: Readonly<Record<NarrativeDepth, string>> = {
+  1: "故事",
+  2: "简述",
+  3: "数据",
+};
 const LINES = [...ACT1_LINES, ...ACT2_LINES, ...ACT3_LINES];
 
 /** b2-03-observation 在下潜选择之前出现，只能给预检基准值 */
@@ -125,6 +143,17 @@ function isTypingTarget(target: EventTarget | null): boolean {
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement
   );
+}
+
+/** 幕次标题：顶栏紧凑 4~5 字，替代原来只写「航段」的标签。 */
+const ACT_TITLES: Readonly<Record<string, string>> = {
+  a1: "一幕·醒船",
+  b2: "二幕·引力井",
+  c3: "三幕·抉择",
+};
+
+function actTitleFor(nodeId: string): string {
+  return ACT_TITLES[nodeId.slice(0, 2)] ?? "航段";
 }
 
 function readInitialQuizRecord(): QuizRecord {
@@ -306,9 +335,20 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   const lineEl = document.createElement("p");
   lineEl.className = "line";
   lineEl.setAttribute("aria-live", "polite");
+  const sourceBadge = document.createElement("span");
+  sourceBadge.className = "stage-source";
+  sourceBadge.hidden = true;
   const hintEl = document.createElement("p");
   hintEl.className = "hint";
-  stage.append(lineEl, hintEl);
+  const voiceButton = document.createElement("button");
+  voiceButton.type = "button";
+  voiceButton.className = "stage-voice";
+  voiceButton.textContent = "点击朗读";
+  voiceButton.hidden = true;
+  const stageFooter = document.createElement("div");
+  stageFooter.className = "stage-footer";
+  stageFooter.append(hintEl, voiceButton);
+  stage.append(sourceBadge, lineEl, stageFooter);
 
   const puzzleEl = document.createElement("section");
   puzzleEl.className = "puzzle-area";
@@ -319,7 +359,10 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   const flightHint = document.createElement("p");
   flightHint.className = "flight-hint";
-  flightHint.textContent = "沿信标自动前进（约 13 秒）· A / D 闪避 · W 加速";
+  flightHint.textContent =
+    "沿信标自动前进（约 13 秒）· " +
+    `撞石 −${ASTEROID_HIT_FUEL_COST_KMS.toFixed(2)} km/s，油 < ${FUEL_FAIL_BELOW_KMS.toFixed(1)} 滞留 · ` +
+    "A/D 闪避 · W 加速（更耗油）· 可点「自动巡航」";
   flightHint.hidden = true;
 
   const flightAutopilotButton = document.createElement("button");
@@ -390,7 +433,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   const depthButtons = DEPTHS.map((value) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = String(value);
+    button.textContent = DEPTH_LABELS[value];
+    button.dataset.depth = String(value);
     button.setAttribute("aria-pressed", String(value === player.getDepth()));
     button.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -409,6 +453,82 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   let flying = false;
   let frozen = false;
   let renderedId: string | null = null;
+  /**
+   * 老者语音：同步单实例 <audio>，路径 ./audio/voice/<clipId>.mp3。
+   * 只在故事档（depth 1）自动播；5 个被遮蔽的谜题节点改由简报区「听前情」点播。
+   */
+  const voice = createVoicePlayer({
+    enabled: appSettings.soundEnabled,
+    volume: appSettings.volume,
+  });
+  const PUZZLE_NODE_IDS: ReadonlySet<string> = new Set([
+    "a1-05-why-here",
+    "b2-02-slingshot",
+    "b2-04-dive-choice",
+    "c3-02-reading",
+    "c3-04-choice",
+  ]);
+  const VOICE_SOURCE_LABELS: Readonly<Record<string, string>> = {
+    ai: "航行记录",
+    self: "舰长独白",
+    broadcast: "续存局广播",
+  };
+
+  const syncVoiceButton = (): void => {
+    voiceButton.hidden = renderedId === null || voice.getState() === "unavailable";
+    if (voiceButton.hidden) return;
+    if (player.getDepth() !== 1) {
+      voiceButton.textContent = "切回故事听朗读";
+    } else if (voice.getState() === "playing" || voice.getState() === "loading") {
+      voiceButton.textContent = "停止朗读";
+    } else if (voice.getState() === "blocked") {
+      voiceButton.textContent = "点击朗读";
+    } else {
+      voiceButton.textContent = "重听";
+    }
+  };
+
+  /** 切到后台（切 App / 锁屏）立即停播，避免回来时声音错位。 */
+  const onVoiceVisibilityChange = (): void => {
+    if (document.hidden) voice.stop();
+  };
+  document.addEventListener("visibilitychange", onVoiceVisibilityChange);
+
+  voiceButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    sound.playClick();
+    if (voice.getState() === "playing" || voice.getState() === "loading") {
+      voice.stop();
+    } else if (player.getDepth() !== 1) {
+      player.setDepth(1);
+      if (renderedId !== null) voice.play(renderedId);
+    } else if (renderedId !== null) {
+      voice.play(renderedId);
+    }
+    voiceButton.blur();
+  });
+
+  voice.onChange((state) => {
+    sound.setDucking(state === "loading" || state === "playing");
+    syncVoiceButton();
+    const active = state === "loading" || state === "playing";
+    for (const button of puzzleEl.querySelectorAll<HTMLButtonElement>(".puzzle-listen")) {
+      const clipId = button.dataset.clip;
+      button.textContent = active && clipId !== undefined && voice.getClipId() === clipId ? "停止" : "听前情";
+    }
+    const endingVoice = root.querySelector<HTMLButtonElement>(".ending-voice");
+    if (endingVoice !== null) {
+      // 与 .stage-voice 同口径：404 / 解码失败时隐藏按钮，不把死按钮留给玩家。
+      endingVoice.hidden = state === "unavailable";
+      const clipId = voice.getClipId();
+      endingVoice.textContent =
+        active && clipId !== null && clipId.startsWith("ending-")
+          ? "停止朗读"
+          : state === "blocked"
+            ? "点击朗读"
+            : "重听";
+    }
+  });
   let currentEnvironment: SceneEnvironment | null = null;
   let endingLayer: HTMLElement | null = null;
   let activeEndingId: EndingId | null = null;
@@ -426,6 +546,35 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   let surfaceSurvey: SurfaceSurveyHandle | null = null;
   let orbitPanel: OrbitProbePanelHandle | null = null;
   let surfaceLayer: HTMLElement | null = null;
+  /**
+   * 幕级黑匣子：仅存在于本函数作用域，重开与刷新时自然消失。
+   * 绝不写入 sfs:v2，也不改 RUN_CONTENT_VERSION。
+   */
+  let actCheckpoint: ActCheckpoint | null = null;
+
+  type SurfaceSurveyModule = typeof import("./surfaceSurvey");
+  let surfaceSurveyModule: SurfaceSurveyModule | null = null;
+  let surfaceSurveyLoad: Promise<SurfaceSurveyModule> | null = null;
+  let surfaceLoading = false;
+
+  const loadSurfaceSurvey = (): Promise<SurfaceSurveyModule> => {
+    if (surfaceSurveyModule !== null) return Promise.resolve(surfaceSurveyModule);
+    if (surfaceSurveyLoad === null) {
+      surfaceSurveyLoad = import("./surfaceSurvey").then((mod) => {
+        surfaceSurveyModule = mod;
+        return mod;
+      });
+    }
+    return surfaceSurveyLoad;
+  };
+
+  /** 进入 c3-01 时静默预取第三幕探勘代码，玩家走到谜题 4 之后无需再等分包。 */
+  const prefetchSurfaceSurvey = (): void => {
+    void loadSurfaceSurvey().catch(() => {
+      // 预取失败不影响剧情：真正进入探勘时会重试并给出一句提示
+      surfaceSurveyLoad = null;
+    });
+  };
 
   if (savedV2 !== null && savedV2.run.chosenPlanetId !== null) {
     const baseLabel = planetLabelOf(savedV2.run.chosenPlanetId);
@@ -495,6 +644,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
   const setMode = (mode: "story" | "puzzle" | "flight" | "choice" | "surface"): void => {
     app.dataset.mode = mode;
+    // 离开故事档（飞行 / 判读 / 抉择 / 地表）立即停播，避免看不见台词却关不掉声音。
+    if (mode !== "story") voice.stop();
     const showFlight = mode === "flight";
     missionStatus.hidden = !showFlight;
     flightHint.hidden = !showFlight;
@@ -517,6 +668,37 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     quizRecord.pre === null
       ? "航前科普快测（4 题）"
       : `航前科普摸底（已测 ${quizRecord.pre.score}/${quizRecord.pre.total}）`;
+
+  /**
+   * 纯内存黑匣子回退：恢复到本幕入口快照继续游玩。
+   * 不写存档、不动 sfs:v2，也不清空本次 playtest 会话。
+   */
+  const rollbackToCheckpoint = (): void => {
+    if (disposed || !canRollbackTo(actCheckpoint)) return;
+    const snapshot = actCheckpoint.run;
+    sound.playClick();
+    voice.stop();
+    endingLayer?.remove();
+    endingLayer = null;
+    activeEndingId = null;
+    app.removeAttribute("inert");
+    setMode("story");
+    frozen = false;
+    flying = false;
+    surveyActive = false;
+    surfaceLoading = false;
+    activePuzzle = null;
+    activeFlightLeg = null;
+    renderedId = null;
+    runState = snapshot;
+    emitGameState();
+    currentEnvironment = null;
+    applyEnvironmentFor(snapshot.nodeId);
+    player.setNodeId(snapshot.nodeId);
+    // setNodeId 在「当前句恰好相同」时不发通知，这里补一次重绘
+    if (renderedId === null) player.refresh();
+    persistProgress();
+  };
 
   const renderEndingPanelFor = (endingId: EndingId): void => {
     activeEndingId = endingId;
@@ -560,6 +742,20 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
           sound.playClick();
           return copyPlainText(buildReceipt());
         },
+        recoveryHint: describeRecoveryHint(endingId, runState.nodeId) ?? undefined,
+        onBlackBoxRollback:
+          runState.end.kind === "failed" && canRollbackTo(actCheckpoint)
+            ? rollbackToCheckpoint
+            : undefined,
+        voiceLabel: "重听",
+        onToggleVoice: () => {
+          const clipId = `ending-${endingId}`;
+          const playing =
+            voice.getClipId() === clipId &&
+            (voice.getState() === "playing" || voice.getState() === "loading");
+          if (playing) voice.stop();
+          else voice.play(clipId);
+        },
       }),
     );
   };
@@ -588,6 +784,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     flying = false;
     setMode("story");
     renderEndingPanelFor(ending);
+    // 结局朗读只在首次进入时自动起播；renderEndingPanelFor 重绘不会再触发。
+    voice.play(`ending-${ending}`);
   };
 
   const showFinalEnding = (endingId: EndingId): void => {
@@ -595,6 +793,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     clearPuzzle();
     clearRunArchives();
     renderEndingPanelFor(endingId);
+    voice.play(`ending-${endingId}`);
   };
 
   /**
@@ -657,6 +856,25 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     stage.classList.remove("is-blocked");
   };
 
+  /** 被谜题面板遮住的节点台词：给一个极简「听前情」按需点播按钮，点第二下即停。 */
+  const createListenButton = (nodeId: string): HTMLButtonElement => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "puzzle-listen";
+    button.dataset.clip = nodeId;
+    button.textContent = "听前情";
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const playing =
+        voice.getClipId() === nodeId &&
+        (voice.getState() === "playing" || voice.getState() === "loading");
+      if (playing) voice.stop();
+      else voice.play(nodeId);
+      button.blur();
+    });
+    return button;
+  };
+
   const finishPuzzle = (): void => {
     sound.playSolved();
     clearPuzzle();
@@ -687,6 +905,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         onContinue: continueStory,
       }),
     );
+    puzzleEl.prepend(createListenButton("a1-05-why-here"));
   }
 
   function showPuzzle2(): void {
@@ -713,6 +932,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         },
       }),
     );
+    puzzleEl.prepend(createListenButton("b2-02-slingshot"));
   }
 
   function showPuzzle3(): void {
@@ -739,6 +959,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         onContinue: continueStory,
       }),
     );
+    puzzleEl.prepend(createListenButton("b2-04-dive-choice"));
   }
 
   function showPuzzle4(): void {
@@ -763,6 +984,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         },
       }),
     );
+    puzzleEl.prepend(createListenButton("c3-02-reading"));
   }
 
   function ensureSurfaceLayer(): HTMLElement {
@@ -809,9 +1031,34 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
   /**
    * 谜题 4 之后、c3-03-broadcast 之前的 EVA 实地探勘。
    * 气态巨行星直接拦截为轨道探针；岩石行星进入第一人称地表。
+   *
+   * surfaceSurvey 是第三幕才需要的冷路径，走动态 import：先加载、再改状态，
+   * 避免分包失败后把 runState 卡在 survey=inProgress。
    */
   function enterSurface(planetId: string, initialName: string | null): void {
-    if (frozen || surveyActive) return;
+    if (frozen || surveyActive || surfaceLoading) return;
+    if (runState.survey !== "pending" && runState.survey !== "inProgress") return;
+    surfaceLoading = true;
+    void loadSurfaceSurvey()
+      .then((mod) => {
+        surfaceLoading = false;
+        // 竞态防线：加载期间可能已重开、已判负、已回封面或已被别处进入探勘
+        if (disposed || frozen || titleOpen || surveyActive) return;
+        if (runState.survey !== "pending" && runState.survey !== "inProgress") return;
+        mountSurface(mod, planetId, initialName);
+      })
+      .catch(() => {
+        surfaceLoading = false;
+        surfaceSurveyLoad = null;
+        hintEl.textContent = "探勘终端未就绪（模块加载失败），请检查网络后重试。";
+      });
+  }
+
+  function mountSurface(
+    mod: SurfaceSurveyModule,
+    planetId: string,
+    initialName: string | null,
+  ): void {
     if (runState.survey === "pending") {
       const entered = dispatchRun({ type: "enterSurface" }, { skipPersist: true });
       if (!entered.ok) return;
@@ -828,7 +1075,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
     if (planetId === "planet-b") {
       scene.stopSurfaceSurvey();
-      orbitPanel = createOrbitProbePanel({
+      orbitPanel = mod.createOrbitProbePanel({
         planetId,
         onComplete: () => finishSurface(null),
       });
@@ -836,7 +1083,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
       return;
     }
 
-    const handle = createSurfaceSurvey({
+    const handle = mod.createSurfaceSurvey({
       planetId,
       initialName: safeInitialName,
       onAutoNavigate: (stationId) => {
@@ -979,6 +1226,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     scene.setReducedMotion(next.reduceMotion);
     sound.setEnabled(next.soundEnabled);
     sound.setVolume(next.volume);
+    voice.setEnabled(next.soundEnabled);
+    voice.setVolume(next.volume);
     typewriter.setInstant(next.instantText);
   };
 
@@ -1105,23 +1354,29 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     return codexModalPromise;
   };
 
-  const openQuizModal = (phase: QuizPhase): Promise<void> =>
-    ensureQuizModal().then((handle) => {
+  const openQuizModal = (phase: QuizPhase): Promise<void> => {
+    voice.stop();
+    return ensureQuizModal().then((handle) => {
       if (!disposed) handle.open(phase);
     });
+  };
 
-  const openReportModal = (input: MissionReportInput): Promise<void> =>
-    ensureReportModal().then((handle) => {
+  const openReportModal = (input: MissionReportInput): Promise<void> => {
+    voice.stop();
+    return ensureReportModal().then((handle) => {
       if (!disposed) handle.open(input);
     });
+  };
 
-  const openCodexModal = (): Promise<void> =>
-    ensureCodexModal().then((handle) => {
+  const openCodexModal = (): Promise<void> => {
+    voice.stop();
+    return ensureCodexModal().then((handle) => {
       if (!disposed) {
         updatePlaytest((prev) => recordCodexOpened(prev));
         handle.open();
       }
     });
+  };
 
   const isAnyModalOpen = (): boolean =>
     settingsModal.isOpen() ||
@@ -1221,6 +1476,7 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         planetArchiveLabel: planetArchiveLabel ?? undefined,
       }),
     );
+    puzzleEl.prepend(createListenButton("c3-04-choice"));
   };
 
   const pendingFlightLeg = (): FlightLeg | null => {
@@ -1254,20 +1510,35 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
 
     missionValue.textContent = `${padTwoDigits(change.index + 1)} / ${padTwoDigits(change.total)}`;
     missionMeterFill.style.width = `${(((change.index + 1) / change.total) * 100).toFixed(2)}%`;
+    missionLabel.textContent = actTitleFor(change.line.id);
     app.dataset.depth = String(player.getDepth());
 
     const text = renderText(change.line);
     typewriter.play(text);
 
     for (const button of depthButtons) {
-      button.setAttribute("aria-pressed", String(Number(button.textContent) === player.getDepth()));
+      button.setAttribute(
+        "aria-pressed",
+        String(Number(button.dataset.depth) === player.getDepth()),
+      );
     }
 
     if (change.line.id !== renderedId) {
       renderedId = change.line.id;
+      // 幕级黑匣子：只在第一幕谜题 1 入口与第二幕抵达黑洞时记录一次
+      actCheckpoint = recordActCheckpoint(actCheckpoint, runState);
+      if (change.line.id === "c3-01-candidates") prefetchSurfaceSurvey();
       applyEnvironmentFor(change.line.id);
       syncPhaseUi();
       if (frozen) return;
+      sourceBadge.hidden = false;
+      sourceBadge.textContent = VOICE_SOURCE_LABELS[change.line.speaker] ?? "航行记录";
+      // 5 个被谜题面板遮住的节点不自动播，改由简报区「听前情」按需点播。
+      if (player.getDepth() === 1 && !PUZZLE_NODE_IDS.has(change.line.id)) {
+        voice.play(change.line.id);
+      } else {
+        voice.stop();
+      }
     }
 
     const flightLeg = pendingFlightLeg();
@@ -1276,14 +1547,25 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     } else if (activePuzzle !== null) {
       hintEl.textContent = "先完成当前判读。";
     } else if (flightLeg !== null) {
-      hintEl.textContent =
-        runState.flights[flightLeg] === "inFlight"
-          ? "起航费用已结算，按空格或点击继续航行。"
-          : "按空格或点击，启航。";
+      if (runState.flights[flightLeg] === "inFlight") {
+        hintEl.textContent = "起航费用已结算，按空格或点击继续航行。";
+      } else if (flightLeg === "toWell") {
+        hintEl.textContent =
+          `按空格或点击启航（固定耗油 ${(FUEL_ESCAPE_KMS + FUEL_APPROACH_WELL_KMS).toFixed(1)} km/s，` +
+          `油 < ${FUEL_FAIL_BELOW_KMS.toFixed(1)} 滞留；进入航行后可点「自动巡航」躲避陨石）。`;
+      } else {
+        hintEl.textContent =
+          `按空格或点击启航（先自动补给 +${FUEL_RESUPPLY_KMS.toFixed(1)} km/s，` +
+          `离井与巡航净耗约 ${SECOND_LEG_NET_FUEL_KMS.toFixed(2)} km/s；` +
+          "进入航行后可点「自动巡航」）。";
+      }
     } else {
       hintEl.textContent = change.atEnd ? "本幕完" : "点击屏幕或按空格继续";
     }
 
+    // 简述 / 数据档一律静默，切回故事档由按钮一键恢复。
+    if (player.getDepth() !== 1) voice.stop();
+    syncVoiceButton();
     persistProgress();
   };
 
@@ -1337,6 +1619,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         void openCodexModal();
       },
       onStart: () => {
+        // 手势回调内同步起播首句，借此完成 iOS / 微信的音频解锁（零 data: URI）。
+        voice.play(runState.nodeId);
         if (savedV2 === null && archiveWarning === undefined) {
           // 无存档：直接揭开封面进入第一句，避免重建 WebGL 造成黑闪。
           titleOpen = false;
@@ -1351,6 +1635,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
         restart();
       },
       onContinue: () => {
+        // 同上：继续航程也算一次真实手势，用当前节点首句完成解锁。
+        voice.play(runState.nodeId);
         titleOpen = false;
         title?.destroy();
         title = null;
@@ -1484,6 +1770,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     reportModal?.destroy();
     codexModal?.destroy();
     sound.destroy();
+    voice.destroy();
+    document.removeEventListener("visibilitychange", onVoiceVisibilityChange);
     unsubscribeResources();
     if (title !== null) {
       title.destroy();

@@ -138,15 +138,17 @@ body {
 }
 
 .depth-switch button {
-  width: 32px;
+  min-width: 32px;
   height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-dim);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -423,6 +425,24 @@ body {
   color: var(--ink-dim);
   font-size: 12px;
   letter-spacing: 0.04em;
+}
+
+/* 任务简报：每个谜题顶部一句话目标，等宽编号、低对比，不抢谜题本身的读数 */
+.puzzle-brief {
+  margin: 0;
+  max-width: 72ch;
+  padding: 7px 10px;
+  border-left: 2px solid rgba(79, 209, 197, 0.55);
+  background: rgba(14, 24, 30, 0.72);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
+}
+
+/* 引力弹弓提交后折叠：简报随大图一起收起，把舞台让给窗外掠过演示 */
+.puzzle.is-collapsed .puzzle-brief {
+  display: none;
 }
 
 .puzzle-cards {
@@ -711,6 +731,16 @@ body {
   color: var(--ink);
   font-size: 10px;
   letter-spacing: 0.14em;
+}
+
+/* 谜题 3 的任务简报直接嵌在 .dive-premise 里，不再叠一层左侧竖线 */
+.dive-premise .puzzle-brief {
+  padding: 0;
+  border-left: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.7;
 }
 
 .dive-premise-note {
@@ -1125,7 +1155,8 @@ body {
   inset: 0;
   z-index: 40;
   display: flex;
-  align-items: center;
+  /* 内容超屏时从头完整可滚：短内容仍靠 .ending-panel 的 margin: auto 0 垂直居中 */
+  align-items: flex-start;
   justify-content: center;
   padding: clamp(16px, 4vw, 40px);
   background: var(--bg);
@@ -1138,6 +1169,7 @@ body {
   gap: 16px;
   width: 100%;
   max-width: 720px;
+  margin: auto 0;
   padding: clamp(16px, 4vw, 32px);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1175,6 +1207,18 @@ body {
   font-size: 12px;
   line-height: 1.7;
   font-variant-numeric: tabular-nums;
+}
+
+/* 分幕次复盘提示：与死因摘要区分开，左侧一道青线 */
+.ending-recovery {
+  max-width: 68ch;
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2px solid rgba(79, 209, 197, 0.55);
+  background: rgba(14, 24, 30, 0.72);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.75;
 }
 
 .ending-actions {
@@ -1475,7 +1519,7 @@ body,
   left: 0;
   right: 0;
   z-index: 20;
-  padding: clamp(12px, 2.2vw, 24px) clamp(16px, 3vw, 32px) clamp(16px, 2.6vw, 28px);
+  padding: clamp(12px, 2.2vw, 24px) clamp(16px, 3vw, 32px) clamp(14px, 2.6vw, 28px);
   border-bottom: 0;
   align-items: flex-start;
   background: linear-gradient(180deg, rgba(8, 11, 15, 0.72) 0%, rgba(8, 11, 15, 0.24) 68%, transparent 100%);
@@ -1581,6 +1625,65 @@ body,
 
 .hint {
   max-width: 100%;
+}
+
+/* ---------- 老者朗读控件 ---------- */
+
+.stage-source {
+  align-self: flex-start;
+  color: var(--ink-dim);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.stage-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.stage-footer .hint {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.stage-voice,
+.puzzle-listen,
+.ending-voice {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.stage-voice:hover,
+.stage-voice:focus-visible,
+.puzzle-listen:hover,
+.puzzle-listen:focus-visible,
+.ending-voice:hover,
+.ending-voice:focus-visible {
+  color: var(--ink);
+  border-color: var(--ink-dim);
+}
+
+.puzzle-listen {
+  align-self: flex-end;
+  margin-bottom: 8px;
+}
+
+.ending-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 /* ---------- 谜题 / 最终抉择操作台 ---------- */
@@ -1970,8 +2073,9 @@ body,
   }
 
   .depth-switch button {
-    width: 26px;
+    min-width: 34px;
     height: 22px;
+    padding: 0 6px;
     font-size: 11px;
   }
 

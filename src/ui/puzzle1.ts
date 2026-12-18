@@ -47,6 +47,13 @@ export function createPuzzle1(options: Puzzle1Options): HTMLElement {
   feedback.className = "puzzle-feedback";
   feedback.setAttribute("aria-live", "polite");
 
+  // 一句话任务简报：只讲要比较什么、误判代价与可重选，不给正确项
+  const brief = document.createElement("p");
+  brief.className = "puzzle-brief";
+  brief.textContent =
+    "任务 · 宿主星筛选：对比三颗恒星的半径（R☉ 为太阳半径）与表面温度（K），" +
+    `选出辐射温和、最接近太阳的那颗（误判扣燃料 ${STAR_MISCLASS_FUEL_COST_KMS.toFixed(1)} km/s，可重选）。`;
+
   const cards = document.createElement("div");
   cards.className = "puzzle-cards";
 
@@ -146,6 +153,6 @@ export function createPuzzle1(options: Puzzle1Options): HTMLElement {
     cards.append(card);
   });
 
-  panel.append(feedback, cards, restate);
+  panel.append(brief, feedback, cards, restate);
   return panel;
 }

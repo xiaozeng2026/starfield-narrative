@@ -103,6 +103,15 @@ export function createPuzzle4(options: Puzzle4Options): HTMLElement {
   legend.textContent =
     "光变曲线每图纵轴按图下标注的量程放大；透射光谱只比较 O₂ / CH₄ 通道有无，不设波长刻度。";
 
+  // 任务简报：先讲操作顺序，再把两个零基础易误读的读数讲明白
+  const brief = document.createElement("p");
+  brief.className = "puzzle-brief";
+  brief.textContent =
+    "任务 · 筛选宜居岩石行星：先点选一颗目标行星，再勾选 " +
+    `${PUZZLE4_EVIDENCE_TOTAL} 条支持依据。` +
+    "两个易误读的读数：凌星深度越小代表行星半径越小（深度是半径比的平方）；" +
+    "光谱「有凹陷」代表吸收线，也就是检出了该气体，而不是缺了它。";
+
   const stepOne = document.createElement("p");
   stepOne.className = "planet-step";
   stepOne.textContent = "第一步 · 点选候选行星";
@@ -369,6 +378,6 @@ export function createPuzzle4(options: Puzzle4Options): HTMLElement {
 
   syncEvidenceState();
 
-  panel.append(legend, stepOne, grid, evidenceSection, stepThree, actions, restate, namingRow);
+  panel.append(brief, legend, stepOne, grid, evidenceSection, stepThree, actions, restate, namingRow);
   return panel;
 }

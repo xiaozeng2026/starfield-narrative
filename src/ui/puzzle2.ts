@@ -1,3 +1,4 @@
+import { SLING_FUEL_SAVED_KMS, SLING_MISS_TIME_COST_YEARS } from "../config/balance";
 import type { SlingSide } from "../game/puzzles/slingshot";
 import type { RunActionResult, RunEvent } from "../game/run";
 
@@ -40,6 +41,14 @@ export function createPuzzle2(options: Puzzle2Options): HTMLElement {
   const feedback = document.createElement("p");
   feedback.className = "puzzle-feedback";
   feedback.setAttribute("aria-live", "polite");
+
+  // 任务简报：讲清「借公转方向加速」与「只有一次机会」，不点名哪一侧正确
+  const brief = document.createElement("p");
+  brief.className = "puzzle-brief";
+  brief.textContent =
+    "任务 · 引力弹弓：行星正向右公转，你只有一次机会——" +
+    `选出能借行星公转方向把你加速、省下 ${SLING_FUEL_SAVED_KMS.toFixed(1)} km/s 的一侧` +
+    `（选错要绕回去重来，损失时间 ${SLING_MISS_TIME_COST_YEARS.toFixed(2)} 年）。`;
 
   const figure = document.createElement("div");
   figure.className = "sling-wrap";
@@ -118,7 +127,10 @@ export function createPuzzle2(options: Puzzle2Options): HTMLElement {
     return button;
   };
 
-  actions.append(makeSideButton("west", "西侧"), makeSideButton("east", "东侧"));
-  panel.append(feedback, figure, actions);
+  actions.append(
+    makeSideButton("west", "西侧（公转后方）"),
+    makeSideButton("east", "东侧（公转前方）"),
+  );
+  panel.append(brief, feedback, figure, actions);
   return panel;
 }

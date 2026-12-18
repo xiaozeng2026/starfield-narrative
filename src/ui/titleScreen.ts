@@ -59,6 +59,13 @@ const SCIENCE_SECTIONS: readonly {
       "候选行星质量、星云与星环视尺度均做可见度放大",
     ],
   },
+  {
+    title: "声音与素材来源",
+    items: [
+      "老者朗读由开源 Qwen3-TTS（Apache-2.0）本机离线合成，未使用云端商业语音或影视原声",
+      "23 条语音支持同名 .mp3 无代码替换；全部画面与声景均为代码与 GLSL 实时生成",
+    ],
+  },
 ];
 
 export function createTitleScreen(options: TitleScreenOptions): TitleScreenHandle {
