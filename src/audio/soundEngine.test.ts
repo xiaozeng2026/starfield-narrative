@@ -322,3 +322,64 @@ describe("soundEngine 在 MockAudioContext 下的 ducking 调度", () => {
     engine.destroy();
   });
 });
+
+describe("生命维持底噪前置衰减（O4）", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    MockAudioContext.instances.length = 0;
+  });
+
+  it("54 Hz 与 81.2 Hz 两路正弦先汇聚到 humGain(0.18) 再进低通滤波器", () => {
+    installMockWindow();
+    const engine = createSoundEngine({ enabled: true, volume: 0.6 });
+    engine.unlock();
+
+    const context = requireFound(
+      MockAudioContext.instances.at(-1),
+      "MockAudioContext 实例",
+    );
+    const humA = requireFound(
+      context.oscillators.find((osc) => osc.frequency.value === 54),
+      "54 Hz 底噪振荡器",
+    );
+    const humB = requireFound(
+      context.oscillators.find((osc) => osc.frequency.value === 81.2),
+      "81.2 Hz 底噪振荡器",
+    );
+
+    const humTarget = requireFound(humA.connections[0], "54 Hz 的输出目标");
+    expect(humB.connections[0]).toBe(humTarget);
+    // 两路正弦共用同一个前置增益，增益值即 HUM_GAIN，远离 0 dB 满幅。
+    expect((humTarget as FakeGainNode).gain.value).toBeCloseTo(0.18, 9);
+
+    const downstream = requireFound(humTarget.connections[0], "humGain 的下游节点");
+    expect(downstream instanceof FakeFilterNode).toBe(true);
+
+    // 未把 humGain 直连 destination：底噪仍要经过 bedDuckGain / master 两级。
+    expect(humTarget.connections.includes(context.destination)).toBe(false);
+
+    engine.destroy();
+  });
+
+  it("destroy() 后再次 unlock 不抛错，旧底噪不复活", () => {
+    installMockWindow();
+    const engine = createSoundEngine({ enabled: true, volume: 0.6 });
+    engine.unlock();
+    engine.destroy();
+
+    const context = requireFound(
+      MockAudioContext.instances.at(-1),
+      "MockAudioContext 实例",
+    );
+    const created = context.oscillators.filter(
+      (osc) => osc.frequency.value === 54 || osc.frequency.value === 81.2,
+    ).length;
+    expect(() => engine.unlock()).not.toThrow();
+    // destroy 之后引擎不再重建音频图：底噪振荡器数量不变。
+    expect(
+      context.oscillators.filter(
+        (osc) => osc.frequency.value === 54 || osc.frequency.value === 81.2,
+      ).length,
+    ).toBe(created);
+  });
+});

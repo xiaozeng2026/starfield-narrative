@@ -44,6 +44,12 @@ const SURFACE_CUTOFF_HZ = 150;
 const BLACK_HOLE_CUTOFF_HZ = 240;
 const THRUST_GAIN = 0.16;
 const BLACK_HOLE_GAIN = 0.055;
+/**
+ * 生命维持底噪（54 Hz + 81.2 Hz 双正弦）的前置衰减。
+ * 两路正弦直接进低通时数字输出均值约 -10.5 dB、峰值触顶 0 dB，
+ * 会压过 -17.6 dB 的老者朗读；0.18 保留舱内低频嗡鸣质感并让出人声频段。
+ */
+const HUM_GAIN = 0.18;
 /** 朗读时的底噪压低目标与过渡时间（设计稿 5.3 节：0.25s 压到 0.45，0.35s 恢复 1.0）。 */
 const DUCK_GAIN = 0.45;
 const DUCK_ATTACK_SECONDS = 0.25;
@@ -57,6 +63,8 @@ interface AudioGraph {
   /** 底噪与黑洞亚低音共用；UI 音效直连 master，不随之压低。 */
   readonly bedDuckGain: GainNode;
   readonly ambienceFilter: BiquadFilterNode;
+  /** 生命维持底噪专用前置衰减，避免双正弦叠加压过朗读。 */
+  readonly humGain: GainNode;
   readonly blackHoleGain: GainNode;
   readonly thrustGain: GainNode;
   readonly oscillators: OscillatorNode[];
@@ -221,12 +229,17 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
       ambienceFilter.connect(bedDuckGain);
       nodes.push(ambienceFilter);
 
-      // 生命维持底噪：54 Hz 与 81.2 Hz 双微失谐正弦，经低通滤成舱内嗡鸣。
+      // 生命维持底噪：54 Hz 与 81.2 Hz 双微失谐正弦，先经 humGain 衰减再进低通滤成舱内嗡鸣。
+      const humGain = context.createGain();
+      humGain.gain.value = HUM_GAIN;
+      humGain.connect(ambienceFilter);
+      nodes.push(humGain);
+
       const humA = context.createOscillator();
       humA.type = "sine";
       humA.frequency.value = 54;
       humA.detune.value = -3;
-      humA.connect(ambienceFilter);
+      humA.connect(humGain);
       humA.start();
       oscillators.push(humA);
       nodes.push(humA);
@@ -235,7 +248,7 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
       humB.type = "sine";
       humB.frequency.value = 81.2;
       humB.detune.value = 3;
-      humB.connect(ambienceFilter);
+      humB.connect(humGain);
       humB.start();
       oscillators.push(humB);
       nodes.push(humB);
@@ -280,6 +293,7 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
         master,
         bedDuckGain,
         ambienceFilter,
+        humGain,
         blackHoleGain,
         thrustGain,
         oscillators,
