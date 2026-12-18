@@ -386,7 +386,7 @@ export function renderMissionPosterCanvas(summary: MissionReportSummary): HTMLCa
 
   ctx.fillStyle = "#5f728b";
   ctx.font = `500 20px ${fontMono}`;
-  ctx.fillText("星空科普剧情版 · STARFIELD NARRATIVE v1.1.0", 92, 1844);
+  ctx.fillText("视界之外 · STARFIELD NARRATIVE v1.2.0", 92, 1844);
 
   return canvas;
 }
@@ -444,7 +444,7 @@ export async function exportPosterPng(params: {
     try {
       const file = new File([params.blob], params.filename, { type: "image/png" });
       if (nav.canShare({ files: [file] })) {
-        await nav.share({ files: [file], title: "星空科普剧情版 · 结案任务档案" });
+        await nav.share({ files: [file], title: "视界之外 · 结案任务档案" });
         return "shared";
       }
     } catch (error) {
@@ -550,7 +550,7 @@ export function createMissionReportModal(
 
   const previewImg = document.createElement("img");
   previewImg.className = "report-preview-img";
-  previewImg.alt = "星空科普剧情版任务结案海报预览";
+  previewImg.alt = "视界之外任务结案海报预览";
   previewWrap.append(previewImg);
 
   const actions = document.createElement("div");

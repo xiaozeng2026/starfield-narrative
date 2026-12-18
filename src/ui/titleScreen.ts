@@ -78,11 +78,11 @@ export function createTitleScreen(options: TitleScreenOptions): TitleScreenHandl
 
   const kicker = document.createElement("p");
   kicker.className = "title-kicker";
-  kicker.textContent = "交互式天文科普 · 约 12 分钟 · 4 个物理推理节点";
+  kicker.textContent = "12 分钟深空物理抉择 · 交互式天文科普 · 4 个推理节点";
 
   const title = document.createElement("h1");
   title.className = "title-main";
-  title.textContent = "星空科普剧情版";
+  title.textContent = "视界之外";
 
   const lede = document.createElement("p");
   lede.className = "title-lede";
