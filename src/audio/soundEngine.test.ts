@@ -16,6 +16,8 @@ describe("soundEngine 无 AudioContext 环境", () => {
       engine.setAtmosphere("surface");
       engine.setThrust(true);
       engine.setThrust(false);
+      engine.setDucking(true);
+      engine.setDucking(false);
       engine.playClick();
       engine.playTick();
       engine.playTick();

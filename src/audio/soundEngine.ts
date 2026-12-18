@@ -23,6 +23,8 @@ export interface SoundEngine {
   setVolume(volume: number): void;
   setAtmosphere(atmosphere: SoundAtmosphere): void;
   setThrust(active: boolean): void;
+  /** 老者朗读占用声场时压低底噪与黑洞亚低音，并抑制打字机滴答。 */
+  setDucking(active: boolean): void;
   playClick(): void;
   playTick(): void;
   playScan(): void;
@@ -42,12 +44,18 @@ const SURFACE_CUTOFF_HZ = 150;
 const BLACK_HOLE_CUTOFF_HZ = 240;
 const THRUST_GAIN = 0.16;
 const BLACK_HOLE_GAIN = 0.055;
+/** 朗读时的底噪压低目标与过渡时间（设计稿 5.3 节：0.25s 压到 0.45，0.35s 恢复 1.0）。 */
+const DUCK_GAIN = 0.45;
+const DUCK_ATTACK_SECONDS = 0.25;
+const DUCK_RELEASE_SECONDS = 0.35;
 
 type AudioContextConstructor = new () => AudioContext;
 
 interface AudioGraph {
   readonly context: AudioContext;
   readonly master: GainNode;
+  /** 底噪与黑洞亚低音共用；UI 音效直连 master，不随之压低。 */
+  readonly bedDuckGain: GainNode;
   readonly ambienceFilter: BiquadFilterNode;
   readonly blackHoleGain: GainNode;
   readonly thrustGain: GainNode;
@@ -103,6 +111,7 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
   let hidden = false;
   let atmosphere: SoundAtmosphere = "starfield";
   let thrustActive = false;
+  let ducking = false;
   let graph: AudioGraph | null = null;
   let lastTickMs = Number.NEGATIVE_INFINITY;
 
@@ -157,6 +166,15 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
     blackHoleGain.linearRampToValueAtTime(blackHoleTarget, now + seconds);
   };
 
+  const applyDucking = (seconds: number): void => {
+    if (graph === null) return;
+    const now = graph.context.currentTime;
+    const gain = graph.bedDuckGain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(ducking ? DUCK_GAIN : 1, now + seconds);
+  };
+
   const applyThrust = (seconds: number): void => {
     if (graph === null) return;
     const now = graph.context.currentTime;
@@ -190,12 +208,17 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
       master.connect(context.destination);
       nodes.push(master);
 
+      const bedDuckGain = context.createGain();
+      bedDuckGain.gain.value = ducking ? DUCK_GAIN : 1;
+      bedDuckGain.connect(master);
+      nodes.push(bedDuckGain);
+
       const ambienceFilter = context.createBiquadFilter();
       ambienceFilter.type = "lowpass";
       ambienceFilter.frequency.value =
         atmosphere === "surface" ? SURFACE_CUTOFF_HZ : AMBIENCE_CUTOFF_HZ;
       ambienceFilter.Q.value = 0.6;
-      ambienceFilter.connect(master);
+      ambienceFilter.connect(bedDuckGain);
       nodes.push(ambienceFilter);
 
       // 生命维持底噪：54 Hz 与 81.2 Hz 双微失谐正弦，经低通滤成舱内嗡鸣。
@@ -220,7 +243,7 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
       // 引力亚低音：38 Hz 常驻，只在黑洞环境淡入。
       const blackHoleGain = context.createGain();
       blackHoleGain.gain.value = atmosphere === "blackHole" ? BLACK_HOLE_GAIN : 0;
-      blackHoleGain.connect(master);
+      blackHoleGain.connect(bedDuckGain);
       nodes.push(blackHoleGain);
 
       const gravityOsc = context.createOscillator();
@@ -255,6 +278,7 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
       graph = {
         context,
         master,
+        bedDuckGain,
         ambienceFilter,
         blackHoleGain,
         thrustGain,
@@ -398,6 +422,13 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
       applyThrust(0.25);
     },
 
+    setDucking(active: boolean): void {
+      if (destroyed) return;
+      if (ducking === active) return;
+      ducking = active;
+      applyDucking(active ? DUCK_ATTACK_SECONDS : DUCK_RELEASE_SECONDS);
+    },
+
     playClick(): void {
       if (!audible()) return;
       playTone(760, 540, 0.06, 0.03, "sine");
@@ -405,6 +436,8 @@ export function createSoundEngine(options: SoundEngineOptions): SoundEngine {
 
     playTick(): void {
       if (!audible()) return;
+      // 朗读期间直接吞掉打字机滴答，避免首句前 200ms 的「哒哒」压过气声。
+      if (ducking) return;
       const nowMs = Date.now();
       if (nowMs - lastTickMs < TICK_INTERVAL_MS) return;
       lastTickMs = nowMs;
