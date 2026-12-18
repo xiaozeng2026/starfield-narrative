@@ -21,6 +21,8 @@
 |---|---|---|
 | ![第一幕驾驶舱与光谱定星](docs/screenshots/01-bridge-act1.png) | ![第二幕黑洞暖金视界](docs/screenshots/02-blackhole-golden.png) | ![天体与物理原理图鉴](docs/screenshots/03-codex-science.png) |
 
+![第三幕：第一人称 EVA 地表三站采样](docs/screenshots/04-eva-surface.png)
+
 ## 30 秒跑起来
 
 环境要求 `Node.js 20+`，无需后端或数据库。
@@ -82,14 +84,14 @@ flowchart LR
 
 | 项目 | 实测结果 | 门禁上限 |
 |---|---|---|
-| 单元测试 | 41 个测试文件 / 369 项全部通过 | 既有物理测试未修改 |
+| 单元测试 | 42 个测试文件 / 375 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
-| 首屏业务主包（gzip） | `77.15 kB`（余量 `2.85 kB`） | ≤ `80 kB` |
-| 按需拆包（gzip） | `quizModal 1.97 kB`、`codex 4.25 kB`、`missionReport 5.18 kB`、`canvas2dFallback 5.55 kB` 等 6 块（合计 `20.96 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
+| 首屏业务主包（gzip） | `75.50 kB`（余量 `4.50 kB`） | ≤ `80 kB` |
+| 按需拆包（gzip） | `canvas2dFallback 5.55 kB`、`surfaceScene 5.46 kB`、`missionReport 5.18 kB`、`codex 4.25 kB`、`surfaceSurvey 4.23 kB`、`quizModal 1.98 kB`、`surfaceGravity 0.29 kB`，共 7 块（合计 `26.32 kB`） | ≤ `28 kB`，弹窗、3D 地表与 2D 降级按需加载 |
 | 主样式（gzip） | `8.38 kB` | ≤ `15 kB`，无 `backdrop-filter` |
-| Three.js 分包（gzip） | `three-core 138.82 kB`、`three-addons 4.54 kB` | 独立 vendor 缓存 |
+| Three.js 分包（gzip） | `three-core 139.08 kB`、`three-addons 4.53 kB` | 独立 vendor 缓存 |
 | 语音资产 | 23 条 MP3，合计 `1.36 MB`，最大单条 `ending-settle.mp3` `99.8 kB` | 单条 ≤ `150 kB`、总量 ≤ `2.0 MB` |
-| 浏览器实测 | `390×844` 顶栏实测 `145 px`（门禁 `≤146 px`），画质提示 `top: 154 px` 零重叠；播放 `a1-01-wake.mp3` 返回 `206`；切 `简述` 即停、设置弹窗不停播；拦截音频后 `#fatal-recovery-bar` 未出现，Console Error / PageError 均为 `0` | 无控制台报错 |
+| 浏览器实测 | headless Chrome 双视口（`1280×800` / `390×844`）全流程：封面 → 快测 → 图鉴 3D → 三幕 → 三结局 → 航后复测 → 结案海报，Console Error / PageError 均 `0`，无横向溢出；移动端顶栏实测 `145 px`（门禁 `≤146 px`）；谜题 3 选 `r/r_s=10` 时红字预警原文为「燃料仅 2.82 km/s，下一航段需至少 2.90 km/s」 | 无控制台报错 |
 
 ## 老者朗读语音（离线合成）
 

@@ -16,7 +16,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：非首屏弹窗、`surfaceSurvey` 与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 77.15 kB gzip，主样式 8.38 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗、`surfaceSurvey`、第三幕 3D 地表（`surfaceScene`）与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 75.50 kB gzip，主样式 8.38 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -30,7 +30,7 @@ UI 层是唯一的组合根：它可以直接调用物理、状态机、场景�
 这样做的直接收益：
 
 - 可以在 Node / Vitest 中直接跑纯函数测试，不需要浏览器、WebGL 或 DOM 桩。
-- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-18 本次实测为 41 个测试文件、369 项测试全部在 Node 环境通过。
+- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-18 本次实测为 42 个测试文件、375 项测试全部在 Node 环境通过。
 - 3D 场景或 Canvas 2D 降级只消费状态，不参与“事实计算”，避免渲染层反过来改写科学结论。
 
 `src/physics/` 内部只依赖自己的常数文件；`src/game/` 依赖 `src/config/`、`src/physics/` 与自身类型；`src/ui/` 才把它们组合起来。
@@ -413,17 +413,18 @@ flowchart TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/scene3d/index.ts` | 1292 | WebGL 场景控制器、自阴影与后处理管线、上下文丢失热切、低帧看门狗与按需降级调度 |
+| `src/scene3d/index.ts` | 1348 | WebGL 场景控制器、自阴影与后处理管线、上下文丢失热切、低帧看门狗与按需降级调度 |
 | `src/scene3d/canvas2dFallback.ts` | 1116 | Canvas 2D 降级渲染器（零 `three` 依赖，动态按需分包；支持飞行、自动巡航与 EVA 续跑） |
 | `src/scene3d/overlays.ts` | 175 | 驾驶舱穹顶框与 EVA 宇航服头盔面罩 SVG 叠加层 |
-| `src/scene3d/sceneShared.ts` | 218 | 场景层共享类型、画布样式、尺寸测量、飞行输入桥接与控制器工厂 |
+| `src/scene3d/sceneShared.ts` | 224 | 场景层共享类型、画布样式、尺寸测量、飞行输入桥接与控制器工厂 |
 | `src/scene3d/cinemaPass.ts` | 138 | 单 Pass 电影光学后处理：变形拉丝、暗部颗粒、暗角与边缘色散 |
 | `src/scene3d/cockpit.ts` | 1164 | 倒角驾驶舱外廓、`PCFShadowMap` 实时自阴影、动态天体光照与冷灰 PBR 内设 |
 | `src/scene3d/environments.ts` | 1319 | 恒星、行星、气态巨星旋涡、候选行星云影、冰尘环、黑洞与彗星 |
 | `src/scene3d/starfield.ts` | 561 | 程序化星野、亮星衍射星芒、2D 星空绘制 |
 | `src/scene3d/nebula.ts` | 139 | 程序化 fBM 星云穹顶 |
 | `src/scene3d/flight.ts` | 383 | 两段第一视角航行纯逻辑、碰撞、油耗、ETA 计算与自动巡航避障 |
-| `src/scene3d/surface.ts` | 527 | EVA 地表、站点、岩石、流星 |
+| `src/scene3d/surface.ts` | 132 | EVA 站点常量与第一人称步行纯状态机（零 `three` 依赖，3D 与 2D 共用） |
+| `src/scene3d/surfaceScene.ts` | 945 | EVA 地表 3D 场景按需分包：大气穹顶、地形/岩石着色器、三座勘测站采样态灯环、着陆探索艇剪影、流星与微尘 |
 | `src/scene3d/quality.ts` | 109 | 三档画质、硬件分档、DPR 钳制、逐级降档 |
 | `src/scene3d/flight.test.ts` | 144 | 停飞重入、回调终止、大 dt 截断与自动巡航零碰撞测试 |
 | `src/scene3d/quality.test.ts` | 64 | 分档、DPR、NaN、降档测试 |
@@ -468,19 +469,19 @@ flowchart TD
 
 ### 6.1 当前实测指标（2026-12-18 重新执行）
 
-> 本节测试数、构建体积与预算数字来自 2026-12-18 本次 `npm run verify`（已完成老者朗读语音接入、新手引导、纯内存黑匣子回退与 SW `v1.2.0` 音频旁路）。
+> 本节测试数、构建体积与预算数字来自 2026-12-18 本次 `npm run verify`（在老者朗读语音接入、纯内存黑匣子回退与 SW `v1.2.0` 音频旁路之上，又完成第三幕 3D 地表冷路径拆包、采样态灯环与着陆艇、交互焦点修复、底噪前置衰减与驾驶舱联动）。
 
 | 指标 | 实测值 | 来源 |
 |---|---:|---|
-| 测试文件 | 41 | `npm run verify` |
-| 测试项 | 369 | `npm run verify` |
-| 业务主包 gzip | 77.15 kB | `check-budget.mjs`（Node zlib；三弹窗、`surfaceSurvey` 与 `canvas2dFallback` 按需拆包） |
-| 业务异步分包 gzip | 20.96 kB（6 chunks） | `check-budget.mjs`（Node zlib） |
+| 测试文件 | 42 | `npm run verify` |
+| 测试项 | 375 | `npm run verify` |
+| 业务主包 gzip | 75.50 kB | `check-budget.mjs`（Node zlib；三弹窗、`surfaceSurvey`、`surfaceScene` 与 `canvas2dFallback` 按需拆包） |
+| 业务异步分包 gzip | 26.32 kB（7 chunks） | `check-budget.mjs`（Node zlib） |
 | 主样式 gzip | 8.38 kB | `check-budget.mjs`（Node zlib） |
-| three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
+| three-core gzip | 139.08 kB | `check-budget.mjs`（Node zlib） |
 | 语音资产 | 23 条 / 1.36 MB，最大单条 99.8 kB | `check-budget.mjs` 语音守卫 |
-| 构建体积（Vite 报告） | app 231.16 kB / gzip 79.35 kB；CSS 45.29 kB / gzip 8.62 kB；按需分包 quizModal 1.97 / codex 4.25 / missionReport 5.18 / canvas2dFallback 5.55 / surfaceSurvey 4.20 / surfaceGravity 0.28 kB gzip | `npm run build` |
-| 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB；语音单条 150 kB、总量 2.0 MB | `scripts/check-budget.mjs` |
+| 构建体积（Vite 报告） | app 224.86 kB / gzip 77.61 kB；CSS 45.29 kB / gzip 8.62 kB；按需分包 canvas2dFallback 5.55 / surfaceScene 5.46 / missionReport 5.18 / codex 4.25 / surfaceSurvey 4.23 / quizModal 1.98 / surfaceGravity 0.29 kB gzip | `npm run build` |
+| 预算上限 | 业务 80 kB、按需分包 28 kB、样式 15 kB；语音单条 150 kB、总量 2.0 MB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 
 ### 6.2 防线与源码入口
