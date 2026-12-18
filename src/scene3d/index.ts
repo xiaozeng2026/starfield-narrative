@@ -55,11 +55,11 @@ import {
   type QualityTier,
 } from "./quality";
 import {
-  createSurfaceScene,
+  createSurfaceWalker,
   SURFACE_STATIONS,
   type SurfaceStationId,
-  type SurfaceScene,
 } from "./surface";
+import type { SurfaceScene } from "./surfaceScene";
 
 export type { SceneEnvironment };
 export type { FlightLeg, FlightTelemetry };
@@ -172,10 +172,12 @@ function mountWebGL(
   const flightGroup = new THREE.Group();
   scene.add(flightGroup);
 
-  const surfaceScene: SurfaceScene = createSurfaceScene();
-  surfaceScene.group.visible = false;
-  scene.add(surfaceScene.group);
-  const surfaceWalker = surfaceScene.walker;
+  const surfaceWalker = createSurfaceWalker();
+  // 3D 地表场景是冷路径：仅在首次进入 EVA 时动态 import("./surfaceScene") 加载，
+  // 加载完成前 surfaceScene 为 null，输入与状态机照常推进。
+  let surfaceScene: SurfaceScene | null = null;
+  let surfaceSceneLoading = false;
+  let webglDisposed = false;
   const visor = createVisorOverlay();
   el.appendChild(visor.el);
 
@@ -188,6 +190,30 @@ function mountWebGL(
   let savedCameraFov = camera.fov;
   let savedCameraPos = { x: 0, y: 0, z: 0 };
   let savedCameraRot = { x: 0, y: 0, z: 0 };
+
+  /** 首次进入 EVA 时按需加载 3D 地表分包；重复调用只触发一次，失败则退回 2D 降级。 */
+  const ensureSurfaceScene = (): void => {
+    if (surfaceScene !== null || surfaceSceneLoading) return;
+    surfaceSceneLoading = true;
+    void import("./surfaceScene")
+      .then((module) => {
+        if (webglDisposed) return;
+        const next = module.createSurfaceScene(surfaceWalker);
+        next.group.visible = false;
+        scene.add(next.group);
+        surfaceScene = next;
+        // 加载期间玩家可能已经进入 EVA：补挂可见性与相机姿态，避免空场景。
+        if (surfaceActive) {
+          next.group.visible = true;
+          next.updateCamera(camera);
+          visor.update(false, surfaceWalker.yawRad(), surfaceWalker.pitchRad());
+        }
+      })
+      .catch(() => {
+        // 分包不可用（离线且未预缓存）时退回 Canvas 2D 降级路径，谜题照常可玩。
+        onContextLost?.();
+      });
+  };
 
   const surfaceInput = (): { forward: number; strafe: number } => {
     let forward = surfaceExternalForward;
@@ -207,7 +233,8 @@ function mountWebGL(
     surfacePressed.clear();
     surfaceExternalForward = 0;
     surfaceExternalStrafe = 0;
-    surfaceScene.walker.reset();
+    surfaceWalker.reset();
+    ensureSurfaceScene();
 
     savedCameraFov = camera.fov;
     savedCameraPos = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
@@ -229,9 +256,11 @@ function mountWebGL(
     candidate.group.visible = false;
     glassOverlay.style.display = "none";
     visor.el.style.display = "block";
-    surfaceScene.group.visible = true;
-    surfaceScene.updateCamera(camera);
-    visor.update(false, surfaceScene.walker.yawRad(), surfaceScene.walker.pitchRad());
+    if (surfaceScene !== null) {
+      surfaceScene.group.visible = true;
+      surfaceScene.updateCamera(camera);
+    }
+    visor.update(false, surfaceWalker.yawRad(), surfaceWalker.pitchRad());
   };
 
   const stopSurfaceSurvey = (): void => {
@@ -242,7 +271,7 @@ function mountWebGL(
     surfacePressed.clear();
     surfaceExternalForward = 0;
     surfaceExternalStrafe = 0;
-    surfaceScene.group.visible = false;
+    if (surfaceScene !== null) surfaceScene.group.visible = false;
     visor.el.style.display = "none";
     glassOverlay.style.display = "";
     nebula.group.visible = true;
@@ -262,16 +291,15 @@ function mountWebGL(
 
   const updateSurface = (deltaSeconds: number): void => {
     const input = surfaceInput();
-    surfaceScene.walker.setInput(input.forward, input.strafe);
-    surfaceScene.walker.update(deltaSeconds);
-    surfaceScene.updateMeteors(deltaSeconds);
-    surfaceScene.updateCamera(camera);
-    visor.update(
-      surfaceScene.walker.moving(),
-      surfaceScene.walker.yawRad(),
-      surfaceScene.walker.pitchRad(),
-    );
-    const near = surfaceScene.walker.nearestStation();
+    surfaceWalker.setInput(input.forward, input.strafe);
+    surfaceWalker.update(deltaSeconds);
+    // 分包尚未就绪时只推进状态机与面罩，地表组挂载后由 ensureSurfaceScene 补帧。
+    if (surfaceScene !== null) {
+      surfaceScene.updateMeteors(deltaSeconds);
+      surfaceScene.updateCamera(camera);
+    }
+    visor.update(surfaceWalker.moving(), surfaceWalker.yawRad(), surfaceWalker.pitchRad());
+    const near = surfaceWalker.nearestStation();
     const nearId = near === null ? null : near.id;
     if (nearId !== surfaceNearId) {
       surfaceNearId = nearId;
@@ -297,7 +325,7 @@ function mountWebGL(
       return;
     }
     if (code === "KeyE") {
-      const near = surfaceScene.walker.nearestStation();
+      const near = surfaceWalker.nearestStation();
       if (near !== null) {
         event.preventDefault();
         surfaceCallbacks.onDeployRequested?.(near.id);
@@ -1045,7 +1073,8 @@ function mountWebGL(
     document.removeEventListener("visibilitychange", onVisibilityChange);
     canvas.removeEventListener("webglcontextlost", handleContextLost);
     flight.dispose();
-    surfaceScene.dispose();
+    webglDisposed = true;
+    if (surfaceScene !== null) surfaceScene.dispose();
     clearObstacleVisuals();
     for (const geometry of rockGeometries) geometry.dispose();
     rockMaterial.dispose();
@@ -1114,7 +1143,7 @@ function mountWebGL(
       const station = SURFACE_STATIONS.find((item) => item.id === stationId);
       if (station === undefined) return;
       surfaceWalker.teleportTo(station.xM, station.zM);
-      surfaceScene.updateCamera(camera);
+      if (surfaceScene !== null) surfaceScene.updateCamera(camera);
     },
     setSurfaceInput: (forward, strafe) => {
       surfaceExternalForward = forward;

@@ -12,7 +12,9 @@ import { gzipSync } from "node:zlib";
 const DIST_DIR = join(process.cwd(), "dist");
 const ASSETS_DIR = join(DIST_DIR, "assets");
 const MAX_APP_GZIP_KB = 80;
-const MAX_ASYNC_APP_GZIP_KB = 25;
+// O1 把第三幕 3D 地表场景拆成冷路径分包后，异步池多出 surfaceScene（约 4.6 kB gzip），
+// 分包数由 6 增至 7；上限由 25 提到 28，主包上限不变，仍能阻止用动态 import 绕过首屏预算。
+const MAX_ASYNC_APP_GZIP_KB = 28;
 const MAX_CSS_GZIP_KB = 15;
 
 function fail(message) {
