@@ -212,7 +212,7 @@
 - **滤镜链（最终值，与 5.2 节初版不同，以实现为准）**：
   - `cabin`：`highpass=f=75,equalizer=f=180:width_type=o:width=1.2:g=2.5,equalizer=f=3200:width_type=o:width=1.2:g=-1.5,acompressor=threshold=-20dB:ratio=2.5:attack=15:release=180,aecho=0.88:0.9:35|75:0.14|0.06,loudnorm=I=-16:TP=-1.5:LRA=9`
   - `radio`：`highpass=f=380,lowpass=f=2800,acompressor=threshold=-24dB:ratio=4:attack=5:release=120,loudnorm=I=-17:TP=-1.5:LRA=6`
-- **回归结果**：41 个测试文件 / 366 项测试全绿，`app=77.14 kB / async=20.98 kB / css=8.38 kB gzip`，SW 缓存名 `starfield-narrative-v1.2.0`。
+- **回归结果**：41 个测试文件 / 369 项测试全绿，`app=77.14 kB / async=20.98 kB / css=8.38 kB gzip`，SW 缓存名 `starfield-narrative-v1.2.0`。
 
 ### 7.1 原始待确认项（已由 7.0 决议回答，留档）
 

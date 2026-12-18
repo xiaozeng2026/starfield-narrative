@@ -30,7 +30,7 @@ UI 层是唯一的组合根：它可以直接调用物理、状态机、场景�
 这样做的直接收益：
 
 - 可以在 Node / Vitest 中直接跑纯函数测试，不需要浏览器、WebGL 或 DOM 桩。
-- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-18 本次实测为 41 个测试文件、366 项测试全部在 Node 环境通过。
+- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-18 本次实测为 41 个测试文件、369 项测试全部在 Node 环境通过。
 - 3D 场景或 Canvas 2D 降级只消费状态，不参与“事实计算”，避免渲染层反过来改写科学结论。
 
 `src/physics/` 内部只依赖自己的常数文件；`src/game/` 依赖 `src/config/`、`src/physics/` 与自身类型；`src/ui/` 才把它们组合起来。
@@ -436,7 +436,7 @@ flowchart TD
 | 文件 | 行数 | 职责 |
 |---|---:|---|
 | `src/audio/soundEngine.ts` | 516 | 零依赖 Web Audio 声景、解锁、可见性淡出、`bedDuckGain` 朗读压低、触觉反馈、幂等销毁 |
-| `src/audio/soundEngine.test.ts` | 60 | 无 AudioContext、音量钳制、`setDucking`、重复销毁测试 |
+| `src/audio/soundEngine.test.ts` | 324 | 无 AudioContext、音量钳制、MockAudioContext `setDucking` 斜坡与 `playTick` 抑制、重复销毁测试 |
 | `src/audio/voicePlayer.ts` | 205 | 同步单实例 `<audio>`、`playSeq` 防叠音、`AbortError / NotAllowedError / 404` 全量捕获 |
 
 语音资产目录：`public/audio/voice/`（23 条 `32 kbps / 24 kHz / mono MP3`，合计 1.36 MB）。合成与后处理脚本为 `scripts/extract-voice-manifest.mjs`、`scripts/qwen_tts_synth.py`、`scripts/process-voice.mjs`，均不参与运行期打包。
@@ -473,7 +473,7 @@ flowchart TD
 | 指标 | 实测值 | 来源 |
 |---|---:|---|
 | 测试文件 | 41 | `npm run verify` |
-| 测试项 | 366 | `npm run verify` |
+| 测试项 | 369 | `npm run verify` |
 | 业务主包 gzip | 77.14 kB | `check-budget.mjs`（Node zlib；三弹窗、`surfaceSurvey` 与 `canvas2dFallback` 按需拆包） |
 | 业务异步分包 gzip | 20.98 kB（6 chunks） | `check-budget.mjs`（Node zlib） |
 | 主样式 gzip | 8.38 kB | `check-budget.mjs`（Node zlib） |

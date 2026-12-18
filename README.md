@@ -82,7 +82,7 @@ flowchart LR
 
 | 项目 | 实测结果 | 门禁上限 |
 |---|---|---|
-| 单元测试 | 41 个测试文件 / 366 项全部通过 | 既有物理测试未修改 |
+| 单元测试 | 41 个测试文件 / 369 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
 | 首屏业务主包（gzip） | `77.14 kB`（余量 `2.86 kB`） | ≤ `80 kB` |
 | 按需拆包（gzip） | `quizModal 1.97 kB`、`codex 4.25 kB`、`missionReport 5.19 kB`、`canvas2dFallback 5.55 kB` 等 6 块（合计 `20.98 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
