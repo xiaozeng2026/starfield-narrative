@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -102,6 +102,73 @@ console.log(
     `css=${cssKb.toFixed(2)} kB gzip (limit ${MAX_CSS_GZIP_KB} kB) | ` +
     `three-core=${threeKb.toFixed(2)} kB gzip`,
 );
+
+// 4. 语音资产守卫：23 条规范清单、单条 ≤ 150 KB、总计 ≤ 2.0 MB、禁绝对路径
+//    id 清单来源：docs/superpowers/specs/2026-12-17-elder-voice-and-onboarding-design.md 5.1 节
+const VOICE_DIR = join(DIST_DIR, "audio", "voice");
+const VOICE_IDS = [
+  "a1-01-wake",
+  "a1-02-why-you",
+  "a1-03-alarm",
+  "a1-04-resources",
+  "a1-05-why-here",
+  "a1-06-transition",
+  "b2-01-arrival",
+  "b2-02-slingshot",
+  "b2-03-observation",
+  "b2-04-dive-choice",
+  "b2-05-settlement",
+  "b2-05b-silence",
+  "b2-06-transition",
+  "c3-01-candidates",
+  "c3-02-reading",
+  "c3-03-broadcast",
+  "c3-04-choice",
+  "ending-stalled",
+  "ending-blind",
+  "ending-late",
+  "ending-settle",
+  "ending-solo",
+  "ending-third",
+];
+const MAX_CLIP_KB = 150;
+const MAX_VOICE_TOTAL_MB = 2;
+
+if (existsSync(VOICE_DIR)) {
+  const missing = VOICE_IDS.filter((id) => !existsSync(join(VOICE_DIR, `${id}.mp3`)));
+  if (missing.length > 0) {
+    fail(`dist/audio/voice/ 缺少 ${missing.length} 条语音：${missing.join(", ")}`);
+  }
+  let totalBytes = 0;
+  let largest = { id: "", bytes: 0 };
+  for (const id of VOICE_IDS) {
+    const bytes = statSync(join(VOICE_DIR, `${id}.mp3`)).size;
+    totalBytes += bytes;
+    if (bytes > largest.bytes) largest = { id, bytes };
+    if (bytes > MAX_CLIP_KB * 1024) {
+      fail(`语音 ${id}.mp3 为 ${(bytes / 1024).toFixed(1)} kB，超过单条 ${MAX_CLIP_KB} kB 上限`);
+    }
+  }
+  if (totalBytes > MAX_VOICE_TOTAL_MB * 1024 * 1024) {
+    fail(
+      `语音总计 ${(totalBytes / 1024 / 1024).toFixed(2)} MB，超过 ${MAX_VOICE_TOTAL_MB} MB 上限`,
+    );
+  }
+  console.log(
+    `[budget-gate] voice=23 条 / ${(totalBytes / 1024 / 1024).toFixed(2)} MB | ` +
+      `最大单条 ${largest.id}.mp3=${(largest.bytes / 1024).toFixed(1)} kB`,
+  );
+}
+
+const absoluteAudioRef = /(?:["'(])\/audio\//;
+if (absoluteAudioRef.test(indexHtml)) {
+  fail("dist/index.html 存在 /audio/ 根路径引用，子路径部署会 404");
+}
+for (const file of files.filter((f) => f.endsWith(".js"))) {
+  if (absoluteAudioRef.test(readFileSync(join(ASSETS_DIR, file), "utf8"))) {
+    fail(`dist/assets/${file} 存在 /audio/ 根路径引用，应使用相对路径 ./audio/voice/`);
+  }
+}
 
 if (overBudget.length > 0) {
   process.exit(1);
