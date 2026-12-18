@@ -7,4 +7,8 @@ dist/
 .trae/
 .trae-html-share-packages/
 .uploads/
+.cache/
+.venv-tts/
+__pycache__/
+*.pyc
 
