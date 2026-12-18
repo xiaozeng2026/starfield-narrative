@@ -1086,6 +1086,8 @@ function mountApp(root: HTMLElement, showTitle = true): () => void {
     const handle = mod.createSurfaceSurvey({
       planetId,
       initialName: safeInitialName,
+      // 采样落账时同步 3D 站点状态：脉冲环收敛为常亮灯环、顶标提亮。
+      onSampleRequested: (stationId) => scene.setStationSampled?.(stationId, true),
       onAutoNavigate: (stationId) => {
         if (stationId !== null) scene.walkSurfaceToStation(stationId);
       },

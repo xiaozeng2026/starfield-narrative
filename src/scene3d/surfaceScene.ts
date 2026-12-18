@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {
   SURFACE_STATIONS,
   type SurfaceStation,
+  type SurfaceStationId,
   type SurfaceWalker,
 } from "./surface";
 
@@ -24,8 +25,10 @@ const SUN_Z = -54;
 export interface SurfaceScene {
   readonly group: THREE.Group;
   updateCamera(camera: THREE.PerspectiveCamera): void;
-  /** 仅在行星地表推进：流星划痕、着陆站信号环与大气微尘更新。 */
+  /** 仅在行星地表推进：流星划痕、着陆站信号环、探索艇信标与大气微尘更新。 */
   updateMeteors(deltaSeconds: number): void;
+  /** 采样完成的站点切到常亮状态灯环，未采样的保持脉冲提示。 */
+  setStationSampled(stationId: SurfaceStationId, sampled: boolean): void;
   walker: SurfaceWalker;
   dispose(): void;
 }
@@ -264,18 +267,28 @@ function terrainHeightAt(x: number, z: number): number {
 }
 
 interface BeaconHandle {
+  readonly id: SurfaceStationId;
   readonly group: THREE.Group;
+  /** 未采样时的扩散脉冲环，采样后隐藏并由常亮灯环接管。 */
   readonly pulseRing: THREE.Mesh;
   readonly pulseMat: THREE.MeshBasicMaterial;
+  sampled: boolean;
+  setSampled(value: boolean): void;
   dispose(): void;
 }
+
+/** 未采样：冷青脉冲待测；已采样：翡翠青常亮灯环 + 顶标提亮。 */
+const BEACON_IDLE_RING = 0x7fd4e8;
+const BEACON_IDLE_PULSE = 0xbfe4ec;
+const BEACON_IDLE_MARKER = 0x9ef0ff;
+const BEACON_DONE_RING = 0x4fd1c5;
+const BEACON_DONE_MARKER = 0xd6fff2;
 
 function createBeacon(
   station: SurfaceStation,
   shared: {
     readonly metalMat: THREE.MeshStandardMaterial;
     readonly kaptonMat: THREE.MeshStandardMaterial;
-    readonly cyanMat: THREE.MeshBasicMaterial;
     readonly legGeo: THREE.CylinderGeometry;
     readonly footGeo: THREE.CylinderGeometry;
   },
@@ -284,6 +297,28 @@ function createBeacon(
   group.position.set(station.xM, terrainHeightAt(station.xM, station.zM), station.zM);
   const geometries: { dispose(): void }[] = [];
   const materials: { dispose(): void }[] = [];
+  /**
+   * 本项目用极简 three 类型声明，没有 material.color 的写入口，
+   * 因此状态切换用「未采样 / 已采样两套网格 + visible 切换」实现，零运行期反射。
+   */
+  const markerIdleMat = new THREE.MeshBasicMaterial({ color: BEACON_IDLE_MARKER });
+  const markerDoneMat = new THREE.MeshBasicMaterial({ color: BEACON_DONE_MARKER });
+  materials.push(markerIdleMat, markerDoneMat);
+  const markerPairs: { readonly idle: THREE.Mesh; readonly done: THREE.Mesh }[] = [];
+
+  const addMarkerPair = (
+    geometry: THREE.CylinderGeometry | THREE.TorusGeometry | THREE.SphereGeometry,
+    place: (mesh: THREE.Mesh) => void,
+  ): void => {
+    const idle = new THREE.Mesh(geometry, markerIdleMat);
+    place(idle);
+    group.add(idle);
+    const done = new THREE.Mesh(geometry, markerDoneMat);
+    place(done);
+    done.visible = false;
+    group.add(done);
+    markerPairs.push({ idle, done });
+  };
 
   for (let i = 0; i < 3; i += 1) {
     const angle = (i / 3) * Math.PI * 2 + 0.35;
@@ -323,9 +358,9 @@ function createBeacon(
     cap.position.y = 1.12;
     group.add(cap);
     const beamGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.58, 8);
-    const beam = new THREE.Mesh(beamGeo, shared.cyanMat);
-    beam.position.y = 0.80;
-    group.add(beam);
+    addMarkerPair(beamGeo, (mesh) => {
+      mesh.position.y = 0.80;
+    });
     geometries.push(frameGeo, capGeo, beamGeo);
   } else if (station.id === "S-02") {
     const mastGeo = new THREE.CylinderGeometry(0.032, 0.04, 0.58, 8);
@@ -339,10 +374,10 @@ function createBeacon(
       group.add(tank);
     }
     const intakeGeo = new THREE.TorusGeometry(0.09, 0.018, 6, 16);
-    const intake = new THREE.Mesh(intakeGeo, shared.cyanMat);
-    intake.rotation.x = Math.PI / 2;
-    intake.position.y = 1.04;
-    group.add(intake);
+    addMarkerPair(intakeGeo, (mesh) => {
+      mesh.rotation.x = Math.PI / 2;
+      mesh.position.y = 1.04;
+    });
     geometries.push(mastGeo, tankGeo, intakeGeo);
   } else {
     const mastGeo = new THREE.CylinderGeometry(0.03, 0.045, 1.56, 8);
@@ -363,15 +398,15 @@ function createBeacon(
     dish.rotation.y = 0.36;
     group.add(dish);
     const feedGeo = new THREE.CylinderGeometry(0.012, 0.018, 0.22, 8);
-    const feed = new THREE.Mesh(feedGeo, shared.cyanMat);
-    feed.position.set(0.04, 1.78, 0.12);
-    feed.rotation.x = 0.92;
-    feed.rotation.y = 0.36;
-    group.add(feed);
+    addMarkerPair(feedGeo, (mesh) => {
+      mesh.position.set(0.04, 1.78, 0.12);
+      mesh.rotation.x = 0.92;
+      mesh.rotation.y = 0.36;
+    });
     const tipGeo = new THREE.SphereGeometry(0.06, 10, 8);
-    const tip = new THREE.Mesh(tipGeo, shared.cyanMat);
-    tip.position.y = 2.04;
-    group.add(tip);
+    addMarkerPair(tipGeo, (mesh) => {
+      mesh.position.y = 2.04;
+    });
     geometries.push(mastGeo, dishGeo, feedGeo, tipGeo);
     materials.push(dishMat);
   }
@@ -380,7 +415,7 @@ function createBeacon(
   const ringOuter = station.id === "S-01" ? 0.78 : 0.60;
   const ringGeo = new THREE.RingGeometry(ringInner, ringOuter, 36, 1);
   const ringMat = new THREE.MeshBasicMaterial({
-    color: 0x7fd4e8,
+    color: BEACON_IDLE_RING,
     transparent: true,
     opacity: 0.45,
     blending: THREE.AdditiveBlending,
@@ -394,7 +429,7 @@ function createBeacon(
 
   const pulseGeo = new THREE.RingGeometry(ringInner * 0.9, ringOuter * 1.05, 36, 1);
   const pulseMat = new THREE.MeshBasicMaterial({
-    color: 0xbfe4ec,
+    color: BEACON_IDLE_PULSE,
     transparent: true,
     opacity: 0.35,
     blending: THREE.AdditiveBlending,
@@ -406,13 +441,178 @@ function createBeacon(
   pulseRing.position.y = 0.05;
   group.add(pulseRing);
 
-  geometries.push(ringGeo, pulseGeo);
-  materials.push(ringMat, pulseMat);
+  // 已采样状态的常亮灯环：同一几何、翡翠青材质，初始隐藏。
+  const doneRingMat = new THREE.MeshBasicMaterial({
+    color: BEACON_DONE_RING,
+    transparent: true,
+    opacity: 0.58,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const doneRing = new THREE.Mesh(ringGeo, doneRingMat);
+  doneRing.rotation.x = -Math.PI / 2;
+  doneRing.position.y = 0.04;
+  doneRing.visible = false;
+  group.add(doneRing);
 
-  return {
+  const donePulseMat = new THREE.MeshBasicMaterial({
+    color: BEACON_DONE_RING,
+    transparent: true,
+    opacity: 0.48,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const donePulseRing = new THREE.Mesh(pulseGeo, donePulseMat);
+  donePulseRing.rotation.x = -Math.PI / 2;
+  donePulseRing.position.y = 0.05;
+  donePulseRing.visible = false;
+  group.add(donePulseRing);
+
+  geometries.push(ringGeo, pulseGeo);
+  materials.push(ringMat, pulseMat, doneRingMat, donePulseMat);
+
+  const handle: BeaconHandle = {
+    id: station.id,
     group,
     pulseRing,
     pulseMat,
+    sampled: false,
+    setSampled: (value) => {
+      handle.sampled = value;
+      ring.visible = !value;
+      pulseRing.visible = !value;
+      doneRing.visible = value;
+      donePulseRing.visible = value;
+      for (const pair of markerPairs) {
+        pair.idle.visible = !value;
+        pair.done.visible = value;
+      }
+      if (!value) pulseRing.scale.set(1, 1, 1);
+    },
+    dispose: () => {
+      for (const geometry of geometries) geometry.dispose();
+      for (const material of materials) material.dispose();
+    },
+  };
+  return handle;
+}
+
+/** 着陆探索艇停泊点：在初始落点 (0, 4) 身后偏右，回头即可看到自己的来路。 */
+const LANDER_X_M = 3.5;
+const LANDER_Z_M = 11.5;
+
+interface LanderHandle {
+  readonly group: THREE.Group;
+  readonly beaconMat: THREE.MeshBasicMaterial;
+  dispose(): void;
+}
+
+/**
+ * 低面数纯几何拼装的「着陆探索艇剪影」：四棱截锥耐热舱体 + 四支着陆撑腿 +
+ * 尾翼 + 顶部冷白/琥珀停泊信标灯。无外部贴图、无 .glb，全部几何与材质在 dispose 回收。
+ */
+function createLander(): LanderHandle {
+  const group = new THREE.Group();
+  group.position.set(LANDER_X_M, terrainHeightAt(LANDER_X_M, LANDER_Z_M), LANDER_Z_M);
+  group.rotation.y = 0.34;
+
+  const geometries: { dispose(): void }[] = [];
+  const materials: { dispose(): void }[] = [];
+
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: 0x555f6b,
+    metalness: 0.36,
+    roughness: 0.52,
+  });
+  const shieldMat = new THREE.MeshStandardMaterial({
+    color: 0x392f2b,
+    metalness: 0.20,
+    roughness: 0.74,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xb08a4a,
+    metalness: 0.46,
+    roughness: 0.42,
+  });
+  const beaconMat = new THREE.MeshBasicMaterial({
+    color: 0xffd9a0,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
+  materials.push(hullMat, shieldMat, trimMat, beaconMat);
+
+  // 耐热舱体：上窄下宽的四棱截锥即梯形剖面，绕 Y 旋转 45° 让四个平面正对坐标轴。
+  const hullGeo = new THREE.CylinderGeometry(0.62, 1.04, 1.05, 4, 1);
+  const hull = new THREE.Mesh(hullGeo, hullMat);
+  hull.rotation.y = Math.PI / 4;
+  hull.position.y = 1.2;
+  group.add(hull);
+  geometries.push(hullGeo);
+
+  // 底部隔热盾：略外扩、偏暖哑光的碟面。
+  const shieldGeo = new THREE.CylinderGeometry(1.02, 0.84, 0.22, 4, 1);
+  const shield = new THREE.Mesh(shieldGeo, shieldMat);
+  shield.rotation.y = Math.PI / 4;
+  shield.position.y = 0.62;
+  group.add(shield);
+  geometries.push(shieldGeo);
+
+  // 一圈卡普顿色环带，作为「这不是石头」的识别锚点。
+  const bandGeo = new THREE.CylinderGeometry(0.86, 0.92, 0.09, 4, 1);
+  const band = new THREE.Mesh(bandGeo, trimMat);
+  band.rotation.y = Math.PI / 4;
+  band.position.y = 1.06;
+  group.add(band);
+  geometries.push(bandGeo);
+
+  // 四支着陆撑腿 + 脚垫，斜撑在舱体外侧。
+  const legGeo = new THREE.CylinderGeometry(0.032, 0.05, 0.92, 6);
+  const footGeo = new THREE.CylinderGeometry(0.14, 0.19, 0.07, 8);
+  geometries.push(legGeo, footGeo);
+  for (let index = 0; index < 4; index += 1) {
+    const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
+    const leg = new THREE.Mesh(legGeo, hullMat);
+    leg.rotation.order = "YXZ";
+    leg.rotation.y = -angle;
+    leg.rotation.z = 0.42;
+    leg.position.set(Math.cos(angle) * 0.82, 0.5, Math.sin(angle) * 0.82);
+    group.add(leg);
+
+    const foot = new THREE.Mesh(footGeo, shieldMat);
+    foot.position.set(Math.cos(angle) * 1.1, 0.05, Math.sin(angle) * 1.1);
+    group.add(foot);
+  }
+
+  // 尾翼：一片竖直薄板 + 一片水平安定面，形成可辨认的飞船轮廓。
+  const finGeo = new THREE.BoxGeometry(0.06, 0.58, 0.36);
+  const fin = new THREE.Mesh(finGeo, hullMat);
+  fin.position.set(0, 1.86, -0.34);
+  fin.rotation.x = -0.16;
+  group.add(fin);
+  const stabGeo = new THREE.BoxGeometry(0.9, 0.05, 0.3);
+  const stab = new THREE.Mesh(stabGeo, trimMat);
+  stab.position.set(0, 1.62, -0.3);
+  group.add(stab);
+  geometries.push(finGeo, stabGeo);
+
+  // 顶部停泊信标灯：纯自发光小球 + 一圈细环，闪烁由 updateMeteors 驱动。
+  const lampGeo = new THREE.SphereGeometry(0.085, 10, 8);
+  const lamp = new THREE.Mesh(lampGeo, beaconMat);
+  lamp.position.y = 1.82;
+  group.add(lamp);
+  const lampRingGeo = new THREE.TorusGeometry(0.16, 0.012, 5, 16);
+  const lampRing = new THREE.Mesh(lampRingGeo, beaconMat);
+  lampRing.rotation.x = -Math.PI / 2;
+  lampRing.position.y = 1.8;
+  group.add(lampRing);
+  geometries.push(lampGeo, lampRingGeo);
+
+  return {
+    group,
+    beaconMat,
     dispose: () => {
       for (const geometry of geometries) geometry.dispose();
       for (const material of materials) material.dispose();
@@ -422,6 +622,7 @@ function createBeacon(
 
 function isClearOfLandmarks(x: number, z: number): boolean {
   if (Math.hypot(x, z - 4) < 2.8) return false;
+  if (Math.hypot(x - LANDER_X_M, z - LANDER_Z_M) < 4.2) return false;
   for (const station of SURFACE_STATIONS) {
     if (Math.hypot(x - station.xM, z - station.zM) < 2.3) return false;
   }
@@ -501,16 +702,18 @@ export function createSurfaceScene(walker: SurfaceWalker): SurfaceScene {
     metalness: 0.48,
     roughness: 0.34,
   });
-  const cyanMat = new THREE.MeshBasicMaterial({ color: 0x9ef0ff });
   const legGeo = new THREE.CylinderGeometry(0.02, 0.024, 0.46, 6);
   const footGeo = new THREE.CylinderGeometry(0.06, 0.075, 0.03, 8);
 
   const beacons: BeaconHandle[] = [];
   for (const station of SURFACE_STATIONS) {
-    const beacon = createBeacon(station, { metalMat, kaptonMat, cyanMat, legGeo, footGeo });
+    const beacon = createBeacon(station, { metalMat, kaptonMat, legGeo, footGeo });
     group.add(beacon.group);
     beacons.push(beacon);
   }
+
+  const lander = createLander();
+  group.add(lander.group);
 
   const sunGeometry = new THREE.SphereGeometry(2.6, 28, 16);
   const sunMaterial = new THREE.ShaderMaterial({
@@ -643,9 +846,10 @@ export function createSurfaceScene(walker: SurfaceWalker): SurfaceScene {
     for (let i = 0; i < beacons.length; i += 1) {
       const b = beacons[i];
       if (b === undefined) continue;
-      if (reduced) {
+      if (reduced || b.sampled) {
+        // 已采样站收敛为常亮状态灯环；reduced-motion 下未采样站也保持静止不闪。
         b.pulseRing.scale.set(1, 1, 1);
-        b.pulseMat.opacity = 0.25;
+        b.pulseMat.opacity = b.sampled ? 0.48 : 0.25;
       } else {
         const phase = (elapsed * 0.55 + i * 0.33) % 1;
         const s = 1 + phase * 1.15;
@@ -653,6 +857,9 @@ export function createSurfaceScene(walker: SurfaceWalker): SurfaceScene {
         b.pulseMat.opacity = (1 - phase) * 0.45;
       }
     }
+
+    // 探索艇停泊信标：reduced-motion 下恒亮，不闪烁。
+    lander.beaconMat.opacity = reduced ? 0.85 : 0.62 + Math.sin(elapsed * 1.9) * 0.26;
 
     if (!reduced) {
       dustGroup.position.x = Math.sin(elapsed * 0.22) * 0.65;
@@ -689,6 +896,11 @@ export function createSurfaceScene(walker: SurfaceWalker): SurfaceScene {
     group,
     walker,
     updateMeteors,
+    setStationSampled: (stationId, sampled) => {
+      for (const beacon of beacons) {
+        if (beacon.id === stationId) beacon.setSampled(sampled);
+      }
+    },
     updateCamera: (camera) => {
       const bob = prefersReducedMotionValue() ? 0 : walker.bobM();
       const ground = terrainHeightAt(walker.positionX(), walker.positionZ());
@@ -706,9 +918,9 @@ export function createSurfaceScene(walker: SurfaceWalker): SurfaceScene {
       for (const beacon of beacons) beacon.dispose();
       metalMat.dispose();
       kaptonMat.dispose();
-      cyanMat.dispose();
       legGeo.dispose();
       footGeo.dispose();
+      lander.dispose();
       sunGeometry.dispose();
       sunMaterial.dispose();
       coronaGeo.dispose();

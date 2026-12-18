@@ -37,6 +37,8 @@ export interface SceneController {
   startSurfaceSurvey(planetId: string, callbacks: SurfaceCallbacks): void;
   stopSurfaceSurvey(): void;
   walkSurfaceToStation(stationId: SurfaceStationId): void;
+  /** 采样完成后把本站点切到常亮状态灯环；2D 降级路径不实现，调用方可安全跳过。 */
+  setStationSampled?(stationId: SurfaceStationId, sampled: boolean): void;
   /** 移动端摇杆：forward 正为向前，strafe 正为向右。 */
   setSurfaceInput(forward: number, strafe: number): void;
   setQuality(tier: QualityTier, manual?: boolean): void;
@@ -194,6 +196,7 @@ export function makeController(
     startSurfaceSurvey: (planetId: string, callbacks: SurfaceCallbacks) => void;
     stopSurfaceSurvey: () => void;
     walkSurfaceToStation: (stationId: SurfaceStationId) => void;
+    setStationSampled?: (stationId: SurfaceStationId, sampled: boolean) => void;
     setSurfaceInput: (forward: number, strafe: number) => void;
     setQuality: (tier: QualityTier, manual?: boolean) => void;
     setReducedMotion: (reduced: boolean) => void;
@@ -210,6 +213,9 @@ export function makeController(
   controller.startSurfaceSurvey = handlers.startSurfaceSurvey;
   controller.stopSurfaceSurvey = handlers.stopSurfaceSurvey;
   controller.walkSurfaceToStation = handlers.walkSurfaceToStation;
+  if (handlers.setStationSampled !== undefined) {
+    controller.setStationSampled = handlers.setStationSampled;
+  }
   controller.setSurfaceInput = handlers.setSurfaceInput;
   controller.setQuality = handlers.setQuality;
   controller.setReducedMotion = handlers.setReducedMotion;

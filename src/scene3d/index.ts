@@ -168,6 +168,8 @@ function mountWebGL(
   });
   const flightInput = createFlightInputBridge(flight);
   const detachFlightKeys = flightInput.attach();
+  /** 自动巡航中抑制驾驶舱侧倾；FlightSnapshot 不暴露该状态，这里单独跟一份。 */
+  let autopilotActive = false;
 
   const flightGroup = new THREE.Group();
   scene.add(flightGroup);
@@ -235,6 +237,10 @@ function mountWebGL(
     surfaceExternalStrafe = 0;
     surfaceWalker.reset();
     ensureSurfaceScene();
+    // 每次进入 EVA 都把三座站的状态灯环复位为「待采样」。
+    if (surfaceScene !== null) {
+      for (const station of SURFACE_STATIONS) surfaceScene.setStationSampled(station.id, false);
+    }
 
     savedCameraFov = camera.fov;
     savedCameraPos = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
@@ -910,7 +916,9 @@ function mountWebGL(
     const flightSnapshot = flight.update(deltaSeconds, now);
     // 航行时飞船随横向闪避轻微侧倾，加速时视角平滑拉宽增强速度感
     if (!motionReduced) {
-      cockpit.setBank?.(flightSnapshot.active ? -flightSnapshot.lateralM * 0.0042 : 0);
+      // 自动巡航时几乎不带侧倾（保持平稳取景），切回手操后恢复到利落但不晃眼的闪避姿态。
+      const bankFactor = autopilotActive ? 0.0013 : 0.0042;
+      cockpit.setBank?.(flightSnapshot.active ? -flightSnapshot.lateralM * bankFactor : 0);
       const targetFov = flightSnapshot.active && flightSnapshot.boostActive ? 63 : 58;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * 0.1;
@@ -974,9 +982,19 @@ function mountWebGL(
                 ? [0.46, 0.78, 1.0]
                 : [0.62, 0.82, 1.0];
         const gravAberration = environment === "blackHole" ? diveProximity * 0.28 : 0;
+        // 越贴近视界，引力透镜边缘色散越明显并叠加极低幅高频微颤；reduced-motion 下完全关闭。
+        const horizonTremble =
+          !motionReduced && environment === "blackHole" && diveProximity > 0.82
+            ? Math.sin(elapsedSeconds * 26) * 0.012 * ((diveProximity - 0.82) / 0.18)
+            : 0;
+        // 加速推力的速度感：舷窗边缘轻微青色色散，与 FOV 拉伸、RCS 冷光同步。
+        const boostAberration =
+          flightSnapshot.active && flightSnapshot.boostActive && !motionReduced ? 0.05 : 0;
         cinemaOptics.update({
           elapsedSeconds,
-          aberration: motionReduced ? 0 : Math.max(collisionDecay * 0.85, gravAberration),
+          aberration: motionReduced
+            ? 0
+            : Math.max(collisionDecay * 0.85, gravAberration + horizonTremble) + boostAberration,
           flareStrength: environment === "blackHole" ? 0.38 : 0.22,
           glassTintR: tint[0],
           glassTintG: tint[1],
@@ -1118,6 +1136,7 @@ function mountWebGL(
     startFlight: (leg, onComplete) => {
       flightInput.sync();
       applyEnvironment("starfield");
+      autopilotActive = false;
       flight.start(leg, () => {
         hideObstacleVisuals();
         onComplete();
@@ -1127,6 +1146,7 @@ function mountWebGL(
     },
     stopFlight: () => {
       flight.stop();
+      autopilotActive = false;
       hideObstacleVisuals();
       cockpit.setShake(0);
       cockpit.setAlert(0);
@@ -1135,6 +1155,7 @@ function mountWebGL(
       flightInput.setExternal(steerX, steerY, boost);
     },
     setFlightAutopilot: (enabled) => {
+      autopilotActive = enabled;
       flight.setAutopilot(enabled);
     },
     startSurfaceSurvey,
@@ -1144,6 +1165,9 @@ function mountWebGL(
       if (station === undefined) return;
       surfaceWalker.teleportTo(station.xM, station.zM);
       if (surfaceScene !== null) surfaceScene.updateCamera(camera);
+    },
+    setStationSampled: (stationId, sampled) => {
+      if (surfaceScene !== null) surfaceScene.setStationSampled(stationId, sampled);
     },
     setSurfaceInput: (forward, strafe) => {
       surfaceExternalForward = forward;
@@ -1289,6 +1313,9 @@ export function mount(el: HTMLElement, callbacks: SceneCallbacks = {}): SceneCon
       },
       walkSurfaceToStation: (stationId) => {
         active?.walkSurfaceToStation(stationId);
+      },
+      setStationSampled: (stationId, sampled) => {
+        active?.setStationSampled?.(stationId, sampled);
       },
       setSurfaceInput: (forward, strafe) => {
         active?.setSurfaceInput(forward, strafe);
