@@ -1,6 +1,6 @@
-# 星空科普剧情版
+# 视界之外：12 分钟深空物理抉择
 
-版本 `v1.1.0`。一个运行在浏览器里的 3D 交互式天文科普作品，只依赖 `three`，不使用前端 UI 框架。
+版本 `v1.2.0`（仓库名 `starfield-narrative`）。一个运行在浏览器里的 3D 交互式天文科普作品，只依赖 `three`，不使用前端 UI 框架。
 
 相关文档：[答辩卡与演示脚本](docs/DEFENSE-CARD.md)、[系统架构](docs/ARCHITECTURE.md)、[科学声明总表](docs/physics/PHYSICS-CLAIMS.md)、[真人试玩实测模板](docs/PLAYTEST-REPORT.md)。
 
@@ -84,8 +84,8 @@ flowchart LR
 |---|---|---|
 | 单元测试 | 41 个测试文件 / 369 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
-| 首屏业务主包（gzip） | `77.14 kB`（余量 `2.86 kB`） | ≤ `80 kB` |
-| 按需拆包（gzip） | `quizModal 1.97 kB`、`codex 4.25 kB`、`missionReport 5.19 kB`、`canvas2dFallback 5.55 kB` 等 6 块（合计 `20.98 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
+| 首屏业务主包（gzip） | `77.15 kB`（余量 `2.85 kB`） | ≤ `80 kB` |
+| 按需拆包（gzip） | `quizModal 1.97 kB`、`codex 4.25 kB`、`missionReport 5.18 kB`、`canvas2dFallback 5.55 kB` 等 6 块（合计 `20.96 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
 | 主样式（gzip） | `8.38 kB` | ≤ `15 kB`，无 `backdrop-filter` |
 | Three.js 分包（gzip） | `three-core 138.82 kB`、`three-addons 4.54 kB` | 独立 vendor 缓存 |
 | 语音资产 | 23 条 MP3，合计 `1.36 MB`，最大单条 `ending-settle.mp3` `99.8 kB` | 单条 ≤ `150 kB`、总量 ≤ `2.0 MB` |

@@ -1,4 +1,4 @@
-# 星空科普剧情版 · 系统架构
+# 视界之外 · 系统架构
 
 > 版本：v1.2.0  
 > 统计日期：2026-12-18  
@@ -16,7 +16,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：非首屏弹窗、`surfaceSurvey` 与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 77.14 kB gzip，主样式 8.38 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗、`surfaceSurvey` 与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 77.15 kB gzip，主样式 8.38 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -474,12 +474,12 @@ flowchart TD
 |---|---:|---|
 | 测试文件 | 41 | `npm run verify` |
 | 测试项 | 369 | `npm run verify` |
-| 业务主包 gzip | 77.14 kB | `check-budget.mjs`（Node zlib；三弹窗、`surfaceSurvey` 与 `canvas2dFallback` 按需拆包） |
-| 业务异步分包 gzip | 20.98 kB（6 chunks） | `check-budget.mjs`（Node zlib） |
+| 业务主包 gzip | 77.15 kB | `check-budget.mjs`（Node zlib；三弹窗、`surfaceSurvey` 与 `canvas2dFallback` 按需拆包） |
+| 业务异步分包 gzip | 20.96 kB（6 chunks） | `check-budget.mjs`（Node zlib） |
 | 主样式 gzip | 8.38 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
 | 语音资产 | 23 条 / 1.36 MB，最大单条 99.8 kB | `check-budget.mjs` 语音守卫 |
-| 构建体积（Vite 报告） | app 231.16 kB / gzip 79.34 kB；CSS 45.29 kB / gzip 8.62 kB；按需分包 quizModal 1.97 / codex 4.25 / missionReport 5.19 / canvas2dFallback 5.55 / surfaceSurvey 4.20 / surfaceGravity 0.29 kB gzip | `npm run build` |
+| 构建体积（Vite 报告） | app 231.16 kB / gzip 79.35 kB；CSS 45.29 kB / gzip 8.62 kB；按需分包 quizModal 1.97 / codex 4.25 / missionReport 5.18 / canvas2dFallback 5.55 / surfaceSurvey 4.20 / surfaceGravity 0.28 kB gzip | `npm run build` |
 | 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB；语音单条 150 kB、总量 2.0 MB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 
