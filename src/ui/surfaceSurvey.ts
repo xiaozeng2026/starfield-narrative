@@ -15,6 +15,15 @@ import { sanitizePlanetName } from "./sanitize";
 
 export type SurveyStationId = "S-01" | "S-02" | "S-03";
 
+/**
+ * 点击类按钮执行完动作后主动释放焦点。
+ * 场景层的 isInteractiveTarget 会把仍获得焦点的 button 当作交互目标，
+ * 导致玩家点完「自动导航」后立刻按 E / WASD 没有任何反应。
+ */
+export function releasePointerFocus(target: { blur(): void } | null): void {
+  target?.blur();
+}
+
 export interface SurfaceSurveyHandle {
   readonly el: HTMLElement;
   setNearStation(stationId: SurveyStationId | null): void;
@@ -400,12 +409,16 @@ export function createSurfaceSurvey(options: SurfaceSurveyOptions): SurfaceSurve
   deployButton.addEventListener("click", (event) => {
     event.stopPropagation();
     if (near !== null) sample(near);
+    // 释放按钮焦点：否则紧接着按 E / WASD 会被 isInteractiveTarget 判定为操作按钮而吞掉。
+    releasePointerFocus(deployButton);
   });
 
   autoButton.addEventListener("click", (event) => {
     event.stopPropagation();
     const next = nextUnsampled();
     if (next !== null) options.onAutoNavigate?.(next);
+    // 自动导航后玩家通常立刻按 E 部署，必须把焦点还给场景。
+    releasePointerFocus(autoButton);
   });
 
   returnButton.addEventListener("click", (event) => {

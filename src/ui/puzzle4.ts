@@ -194,6 +194,8 @@ export function createPuzzle4(options: Puzzle4Options): HTMLElement {
     const customName = sanitizePlanetName(nameInput.value);
     nameInput.disabled = true;
     nameButton.disabled = true;
+    // 登记后马上要用 Space 推进剧情，先把焦点还给场景。
+    nameButton.blur();
     options.onContinue?.(customName);
   });
 

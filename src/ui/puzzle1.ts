@@ -81,6 +81,8 @@ export function createPuzzle1(options: Puzzle1Options): HTMLElement {
   continueButton.hidden = true;
   continueButton.addEventListener("click", (event) => {
     event.stopPropagation();
+    // 收起操作台后马上要用 Space 推进剧情，先把焦点还给场景。
+    continueButton.blur();
     options.onContinue?.();
   });
   restate.append(continueButton);

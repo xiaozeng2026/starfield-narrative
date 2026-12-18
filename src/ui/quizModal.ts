@@ -18,6 +18,14 @@ import { createFocusTrap } from "./focusTrap";
  * 并在打开时隔离主界面 Space 推进，提交后展示逐题物理口径解析与航前/航后增益对照。
  */
 
+/**
+ * 把模态框内容区滚回顶部。
+ * 航前/航后提交后内容区会被重排成对比视图，若停在底部玩家就看不到学习增益对比条。
+ */
+export function resetScrollTop(container: { scrollTop: number }): void {
+  container.scrollTop = 0;
+}
+
 export function loadQuizRecord(): QuizRecord {
   try {
     if (typeof localStorage === "undefined") return createEmptyQuizRecord();
@@ -265,7 +273,7 @@ export function createQuizModal(options: QuizModalOptions): QuizModalHandle {
         : "答完即对照航前成绩，并同步写入结案任务海报。";
 
     renderQuestions();
-    body.scrollTop = 0;
+    resetScrollTop(body);
     backdrop.hidden = false;
     focusTrap.activate(closeBtn);
   };
@@ -289,6 +297,8 @@ export function createQuizModal(options: QuizModalOptions): QuizModalHandle {
     submitted = true;
     options.onComplete(nextRecord, currentPhase);
     renderQuestions();
+    // 提交后内容区会被重建成「航前 vs 航后」对比视图，必须回到顶部才能第一眼看到增益对比。
+    resetScrollTop(body);
   });
 
   closeBtn.addEventListener("click", (event) => {
