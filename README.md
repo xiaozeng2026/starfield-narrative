@@ -82,19 +82,38 @@ flowchart LR
 
 | 项目 | 实测结果 | 门禁上限 |
 |---|---|---|
-| 单元测试 | 36 个测试文件 / 330 项全部通过 | 既有物理测试未修改 |
+| 单元测试 | 41 个测试文件 / 366 项全部通过 | 既有物理测试未修改 |
 | TypeScript 检查 | `tsc` 0 报错（`noUncheckedIndexedAccess`） | 无 `any`、无 `@ts-ignore` |
-| 首屏业务主包（gzip） | `77.00 kB`（余量 `3.00 kB`） | ≤ `80 kB` |
-| 按需拆包（gzip） | `quizModal 1.98 kB`、`codex 4.22 kB`、`missionReport 5.19 kB`、`canvas2dFallback 5.58 kB`（合计 `16.59 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
-| 主样式（gzip） | `8.17 kB` | ≤ `15 kB`，无 `backdrop-filter` |
+| 首屏业务主包（gzip） | `77.14 kB`（余量 `2.86 kB`） | ≤ `80 kB` |
+| 按需拆包（gzip） | `quizModal 1.97 kB`、`codex 4.25 kB`、`missionReport 5.19 kB`、`canvas2dFallback 5.55 kB` 等 6 块（合计 `20.98 kB`） | ≤ `25 kB`，弹窗与 2D 降级按需加载 |
+| 主样式（gzip） | `8.38 kB` | ≤ `15 kB`，无 `backdrop-filter` |
 | Three.js 分包（gzip） | `three-core 138.82 kB`、`three-addons 4.54 kB` | 独立 vendor 缓存 |
-| 浏览器实测 | `1280×800` 与 `390×844` 双视口 5 路径多分支自动化仿真压测 0 控制台报错（覆盖第三结局、连环误判、滞留硬结局、气态巨行星轨道探针与飞行中刷新恢复） | 无控制台报错 |
+| 语音资产 | 23 条 MP3，合计 `1.36 MB`，最大单条 `ending-settle.mp3` `99.8 kB` | 单条 ≤ `150 kB`、总量 ≤ `2.0 MB` |
+| 浏览器实测 | `390×844` 顶栏实测 `145 px`（门禁 `≤146 px`），画质提示 `top: 154 px` 零重叠；播放 `a1-01-wake.mp3` 返回 `206`；切 `简述` 即停、设置弹窗不停播；拦截音频后 `#fatal-recovery-bar` 未出现，Console Error / PageError 均为 `0` | 无控制台报错 |
+
+## 老者朗读语音（离线合成）
+
+23 条语音全部由本机开源模型离线生成，**未使用 `edge-tts`，未截取任何电影原声**，运行期直接读取 `./audio/voice/<clipId>.mp3`，同名文件可零代码替换：
+
+1. `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign`（Apache-2.0）以纯文本指令原创生成老船长定妆母音 `take-A-captain` 与无线电母带 `radio-01`，未经任何真人/影视音源克隆；
+2. `Qwen/Qwen3-TTS-12Hz-0.6B-Base`（Apache-2.0）用该母音做 `voice_clone_prompt`，锁定同一声线批产 22 条老者台词；`a1-03-alarm` 沿用无线电母带做带通处理。
+
+两个权重仓库的 ModelScope 元数据均为 `License: apache-2.0`，但**仓库目录内未提供独立 `LICENSE` 文件**（已实测 `LICENSE` 请求返回 404），故许可证依据为仓库元数据与 `README` 的 `license: apache-2.0` 声明。后处理为确定性 `ffmpeg` 链，编码统一 `32 kbps / 24 kHz / mono MP3`：
+
+```bash
+# 老者 cabin（孤船舰桥轻空间感）
+highpass=f=75,equalizer=f=180:width_type=o:width=1.2:g=2.5,equalizer=f=3200:width_type=o:width=1.2:g=-1.5,acompressor=threshold=-20dB:ratio=2.5:attack=15:release=180,aecho=0.88:0.9:35|75:0.14|0.06,loudnorm=I=-16:TP=-1.5:LRA=9
+# 无线电 a1-03-alarm
+highpass=f=380,lowpass=f=2800,acompressor=threshold=-24dB:ratio=4:attack=5:release=120,loudnorm=I=-17:TP=-1.5:LRA=6
+```
+
+复现脚本：`scripts/extract-voice-manifest.mjs`（真源提取 23 条并断言）、`scripts/qwen_tts_synth.py`（合成）、`scripts/process-voice.mjs`（后处理与编码）。音频不进入 Service Worker 预缓存，断网时静默降级为纯文本。
 
 ## 已知边界
 
 - 3D 场景中的星野、行星、陨石和驾驶舱全部由代码与 GLSL 生成，没有外部 `.glb` 高模或 4K 贴图，近景能看出程序化几何的硬表面感。
 - 有三项需要在部署到公网 HTTPS 后用真机与真实试玩补齐：
-  1. Chrome / Safari 下 `public/sw.js` 从旧缓存切到 `starfield-narrative-v1.1.0` 的实际升级与断网刷新；
+  1. Chrome / Safari 下 `public/sw.js` 从旧缓存切到 `starfield-narrative-v1.2.0` 的实际升级与断网刷新（本地 headless 已实测缓存名切换与音频旁路，真实 Safari 升级未验证）；
   2. 真实 iOS Safari 和微信内置浏览器下，结案海报调起 Web Share 存相册及长按预览图保存的表现；
   3. 回收 5~10 名首次试玩者的匿名回执并汇总到 [docs/PLAYTEST-REPORT.md](docs/PLAYTEST-REPORT.md)（真实通关时长分布与航前/航后 4 题增益）。
 

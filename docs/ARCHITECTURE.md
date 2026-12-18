@@ -1,8 +1,8 @@
 # 星空科普剧情版 · 系统架构
 
-> 版本：v1.1.0  
-> 统计日期：2026-12-09  
-> 本轮更新：2026-12-09（黑洞交换确认、飞行 ETA 与自动巡航、纯前端匿名试玩回执、`390×844` 移动端适配与 `migrationWriteFailed` 兜底）。测试、构建、预算与行数均于当日重新执行或重新扫描；历史基线数字不再混入本节。  
+> 版本：v1.2.0  
+> 统计日期：2026-12-18  
+> 本轮更新：2026-12-18（老者朗读语音接入、新手引导与四关简报、谜题 3 阈值修正为 `2.90 km/s`、纯内存黑匣子回退、SW `v1.2.0` 音频旁路）。测试、构建、预算与行数均于当日重新执行或重新扫描；历史基线数字不再混入本节。  
 > 扫描口径：仓库内 `.ts` / `.js` / `.mjs` / `.css` / `.html` / `.json` / `.md` / `.yml` / `.svg` / `.webmanifest` 文本文件，排除 `node_modules/`、`dist/`、`.git/`、截图缓存；行数为文件物理行数（含空行）。本文档自身不计入统计。  
 > 指标口径：全部来自本机实跑 `npm run verify`（`npm test && npm run build && npm run check:budget`）的真实输出，未写入任何估算值。
 
@@ -16,7 +16,7 @@
 
 原因不是“反框架”，而是这个作品的约束决定的：
 
-- **包体预算硬性可控**：非首屏弹窗与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 77.00 kB gzip，主样式 8.17 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
+- **包体预算硬性可控**：非首屏弹窗、`surfaceSurvey` 与 Canvas 2D 降级渲染按需动态分包后，业务主入口在预算门禁中实测 77.14 kB gzip，主样式 8.38 kB gzip；引入框架与运行时会让 80 kB / 15 kB 的门禁失去意义。
 - **没有 hydration 与虚拟 DOM 的时序问题**：叙事推进、打字机、谜题结算、EVA 面板都是明确的 DOM 生命周期，直接 `createElement` / `replaceChildren` 比声明式 diff 更容易验证“谁在什么时候挂载、谁被销毁”。
 - **离线与子路径部署简单**：`base: "./"` + 原生模块 + 相对路径静态资源即可，不需要框架特有的构建约定。
 - **答辩现场可解释**：每一层都能落到具体文件和函数，而不是“框架内部行为”。
@@ -30,7 +30,7 @@ UI 层是唯一的组合根：它可以直接调用物理、状态机、场景�
 这样做的直接收益：
 
 - 可以在 Node / Vitest 中直接跑纯函数测试，不需要浏览器、WebGL 或 DOM 桩。
-- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-09 本次实测为 36 个测试文件、330 项测试全部在 Node 环境通过。
+- 物理复算与叙事分支可以脱离渲染独立验证；2026-12-18 本次实测为 41 个测试文件、366 项测试全部在 Node 环境通过。
 - 3D 场景或 Canvas 2D 降级只消费状态，不参与“事实计算”，避免渲染层反过来改写科学结论。
 
 `src/physics/` 内部只依赖自己的常数文件；`src/game/` 依赖 `src/config/`、`src/physics/` 与自身类型；`src/ui/` 才把它们组合起来。
@@ -369,12 +369,12 @@ flowchart TD
 | `src/game/playtestTelemetry.ts` | 337 | 零后端纯前端匿名试玩计时、卡点统计、前后测逐题回执格式化与安全反序列化 |
 | `src/game/playtestTelemetry.test.ts` | 109 | 试玩回执格式化、未测占位、往返解析与原型污染防护测试 |
 | `src/game/fullFlow.test.ts` | 143 | 全链路状态机回归 |
-| `src/game/run/index.ts` | 45 | `src/game/run/` 领域模块统一导出入口 |
+| `src/game/run/index.ts` | 48 | `src/game/run/` 领域模块统一导出入口 |
 | `src/game/run/types.ts` | 145 | 17 节点、飞行/勘测/下潜/结束态与 `RunEvent` 类型 |
 | `src/game/run/state.ts` | 93 | 初始 `RunState`、节点下标与阶段推导 |
 | `src/game/run/validate.ts` | 531 | 资源、节点、飞行、下潜、勘测、结束态一致性检查 |
 | `src/game/run/actions.ts` | 433 | 统一 `applyRunAction` 动作入口与结束态防护 |
-| `src/game/run/constants.ts` | 12 | 推演配额与第二段 correction 流程常量 |
+| `src/game/run/constants.ts` | 53 | 推演配额、第二段 correction 流程与离井安全阈值常量 |
 | `src/game/run/run.test.ts` | 527 | 初始状态、阶段推导与一致性检查测试 |
 | `src/game/run/applyRunAction.test.ts` | 817 | 全流程动作、原子飞行、勘测与结束态拒绝测试 |
 
@@ -382,21 +382,21 @@ flowchart TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/ui/app.ts` | 1651 | 唯一组合根：封面、推进、谜题、飞行、自动巡航、EVA、存档、试玩回执、设置、音效与动态弹窗接线 |
-| `src/ui/titleScreen.ts` | 232 | 开场封面、继续/开始、科学口径抽屉、旧档警告与原始 JSON 导出 |
-| `src/ui/player.ts` | 109 | 叙事行游标、深度切换与 `setNodeId` |
+| `src/ui/app.ts` | 1939 | 唯一组合根：封面、推进、谜题、飞行、自动巡航、EVA、存档、试玩回执、设置、声景与老者朗读接线、动态弹窗 |
+| `src/ui/titleScreen.ts` | 239 | 开场封面、继续/开始、科学口径抽屉（含声音与素材来源）、旧档警告与原始 JSON 导出 |
+| `src/ui/player.ts` | 114 | 叙事行游标、深度切换与 `setNodeId` |
 | `src/ui/typewriter.ts` | 107 | 逐字播放、`onTick`、瞬时全文 |
-| `src/ui/puzzle1.ts` | 151 | 光谱定星交互，经注入回调提交 |
-| `src/ui/puzzle2.ts` | 124 | 引力弹弓交互，经注入回调提交 |
-| `src/ui/puzzle3.ts` | 457 | 时间膨胀下潜交互、直白“时间换燃料”交换确认条（含离井燃料预警）与动态确认按钮 |
-| `src/ui/puzzle4.ts` | 374 | 凌星与大气判读交互，经注入回调提交 |
-| `src/ui/ending.ts` | 298 | 结局面板、最终抉择（逐项标示第三结局解锁条件）与一键复制匿名试玩回执 |
+| `src/ui/puzzle1.ts` | 158 | 光谱定星交互与零剧透任务简报，经注入回调提交 |
+| `src/ui/puzzle2.ts` | 136 | 引力弹弓交互（含折叠态隐藏简报），经注入回调提交 |
+| `src/ui/puzzle3.ts` | 466 | 时间膨胀下潜交互、直白“时间换燃料”交换确认条与 `2.90 km/s` 离井燃料预警 |
+| `src/ui/puzzle4.ts` | 383 | 凌星与大气判读交互与零基础简报，经注入回调提交 |
+| `src/ui/ending.ts` | 376 | 结局面板、结局朗读按钮、分幕次零剧透复盘与黑匣子回退入口 |
 | `src/ui/resources.ts` | 133 | 燃料 / 时间 / 认知遥测 |
 | `src/ui/surfaceSurvey.ts` | 569 | EVA 站点面板、采样、轨道探针 |
 | `src/ui/storage.ts` | 268 | 旧版 `sfs:v1` 原始读写兼容层 |
 | `src/ui/runStorage.ts` | 525 | `sfs:v2` 规范存档、跨字段校验、旧档迁移（含写入失败保留）与原档导出 |
 | `src/ui/runStorage.test.ts` | 253 | 往返、拒绝、歧义迁移、迁移写入失败与原档保留测试 |
-| `src/ui/settings.ts` | 341 | `sfs:settings:v1`、设置弹窗（含焦点陷阱）、导出与重开 |
+| `src/ui/settings.ts` | 342 | `sfs:settings:v1`、设置弹窗（含焦点陷阱）、导出与重开 |
 | `src/ui/focusTrap.ts` | 92 | 模态框无障碍焦点陷阱（Tab 循环锁定与关闭归还焦点） |
 | `src/ui/focusTrap.test.ts` | 26 | 焦点陷阱端点循环与越界拉回单元测试 |
 | `src/ui/quizModal.ts` | 327 | 航前 / 航后科普快测模态框（按需分包、焦点陷阱与 Space 隔离） |
@@ -435,41 +435,52 @@ flowchart TD
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `src/audio/soundEngine.ts` | 483 | 零依赖 Web Audio 声景、解锁、可见性淡出、触觉反馈、幂等销毁 |
-| `src/audio/soundEngine.test.ts` | 58 | 无 AudioContext、音量钳制、重复销毁测试 |
+| `src/audio/soundEngine.ts` | 516 | 零依赖 Web Audio 声景、解锁、可见性淡出、`bedDuckGain` 朗读压低、触觉反馈、幂等销毁 |
+| `src/audio/soundEngine.test.ts` | 60 | 无 AudioContext、音量钳制、`setDucking`、重复销毁测试 |
+| `src/audio/voicePlayer.ts` | 205 | 同步单实例 `<audio>`、`playSeq` 防叠音、`AbortError / NotAllowedError / 404` 全量捕获 |
+
+语音资产目录：`public/audio/voice/`（23 条 `32 kbps / 24 kHz / mono MP3`，合计 1.36 MB）。合成与后处理脚本为 `scripts/extract-voice-manifest.mjs`、`scripts/qwen_tts_synth.py`、`scripts/process-voice.mjs`，均不参与运行期打包。
 
 ### 5.8 样式与工程交付
 
 | 文件 | 行数 / 字节 | 职责 |
 |---|---:|---|
-| `styles/tokens.css` | 3453 | 全站设计令牌、布局、谜题交换条、飞行巡航、EVA 移动端底置、设置与提示条样式 |
+| `src/audio/voicePlayer.ts` | 232 | 同步单实例 `<audio>`、`playSeq` 防叠音、`ended` 归零、静音短路、`AbortError / NotAllowedError / 404` 全量捕获 |
+| `src/audio/voicePlayer.test.ts` | 234 | 注入 `MockAudio` 的 13 项边界测试（含 `ended`、静音短路与监听解绑） |
+| `src/audio/voiceManifest.test.ts` | 52 | 23 条语音清单、零占位符与 22 老者 + 1 无线电分组测试 |
+| `src/game/actCheckpoint.ts` | 53 | 纯内存幕级黑匣子快照（不写 `sfs:v2`） |
+| `src/game/actCheckpoint.test.ts` | 70 | 幕次快照记录与回退可用性测试 |
+| `src/ui/ending.test.ts` | 62 | 分幕次零剧透复盘文案测试 |
+| `src/ui/puzzle3.test.ts` | 28 | `2.90 km/s` 离井安全阈值测试 |
+| `styles/tokens.css` | 3557 | 全站设计令牌、布局、谜题交换条、飞行巡航、EVA 移动端底置、朗读控件、设置与提示条样式 |
+| `public/sw.js` | 112 | 绕过 sw.js 自身缓存、导航与 manifest 网络优先、音频与 Range 旁路、静态资源缓存优先、旧缓存清理 |
+| `scripts/check-budget.mjs` | 177 | 路径、PWA 资产、vendor 分包、双 gzip 预算与 23 条语音体积门禁 |
 | `public/manifest.webmanifest` | 33 | 相对路径 PWA manifest |
-| `public/sw.js` | 98 | 绕过 sw.js 自身缓存、导航与 manifest 网络优先、静态资源缓存优先、旧缓存清理 |
-| `public/_headers` | 17 | CSP、安全响应头与静态缓存策略 |
+| `public/_headers` | 17 | CSP（含 `media-src 'self'`）、安全响应头与 `/audio/*` 缓存策略 |
 | `public/icons/icon.svg` | 46 | 冷白光子环矢量图标 |
 | `public/icons/icon-192.png` | 14,036 B | 192×192 图标 |
 | `public/icons/icon-512.png` | 52,769 B | 512×512 图标 |
-| `scripts/check-budget.mjs` | 110 | 路径、PWA 资产、vendor 分包、首屏与异步业务分包双 gzip 预算门禁 |
 | `.github/workflows/ci.yml` | 39 | push / PR 串行执行类型检查、测试、构建与预算门禁 |
 
 ---
 
 ## 6. 工程防线与实测指标速查
 
-### 6.1 当前实测指标（2026-12-09 重新执行）
+### 6.1 当前实测指标（2026-12-18 重新执行）
 
-> 本节测试数、构建体积与预算数字来自 2026-12-09 本次 `npm run verify`（已完成黑洞交换确认、飞行 ETA 与自动巡航、纯前端匿名试玩回执与 `390×844` 移动端适配）。
+> 本节测试数、构建体积与预算数字来自 2026-12-18 本次 `npm run verify`（已完成老者朗读语音接入、新手引导、纯内存黑匣子回退与 SW `v1.2.0` 音频旁路）。
 
 | 指标 | 实测值 | 来源 |
 |---|---:|---|
-| 测试文件 | 36 | `npm run verify` |
-| 测试项 | 330 | `npm run verify` |
-| 业务主包 gzip | 77.00 kB | `check-budget.mjs`（Node zlib；三弹窗与 `canvas2dFallback` 按需拆包） |
-| 业务异步分包 gzip | 16.59 kB（4 chunks） | `check-budget.mjs`（Node zlib） |
-| 主样式 gzip | 8.17 kB | `check-budget.mjs`（Node zlib） |
+| 测试文件 | 41 | `npm run verify` |
+| 测试项 | 366 | `npm run verify` |
+| 业务主包 gzip | 77.14 kB | `check-budget.mjs`（Node zlib；三弹窗、`surfaceSurvey` 与 `canvas2dFallback` 按需拆包） |
+| 业务异步分包 gzip | 20.98 kB（6 chunks） | `check-budget.mjs`（Node zlib） |
+| 主样式 gzip | 8.38 kB | `check-budget.mjs`（Node zlib） |
 | three-core gzip | 138.82 kB | `check-budget.mjs`（Node zlib） |
-| 构建体积（Vite 报告） | app 230.82 kB / gzip 79.17 kB；CSS 43.93 kB / gzip 8.40 kB；按需分包 quizModal 1.98 / codex 4.22 / missionReport 5.19 / canvas2dFallback 5.58 kB gzip | `npm run build` |
-| 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB | `scripts/check-budget.mjs` |
+| 语音资产 | 23 条 / 1.36 MB，最大单条 99.8 kB | `check-budget.mjs` 语音守卫 |
+| 构建体积（Vite 报告） | app 231.16 kB / gzip 79.34 kB；CSS 45.29 kB / gzip 8.62 kB；按需分包 quizModal 1.97 / codex 4.25 / missionReport 5.19 / canvas2dFallback 5.55 / surfaceSurvey 4.20 / surfaceGravity 0.29 kB gzip | `npm run build` |
+| 预算上限 | 业务 80 kB、按需分包 25 kB、样式 15 kB；语音单条 150 kB、总量 2.0 MB | `scripts/check-budget.mjs` |
 | 构建结果 | `tsc && vite build` 成功，预算门禁 PASS | `npm run verify` 退出码 0 |
 
 ### 6.2 防线与源码入口
@@ -493,5 +504,5 @@ flowchart TD
 ### 6.3 封板核对
 
 - 本文提到的全部源码路径均在磁盘存在。
-- 全部行数来自 2026-12-09 本机扫描输出；全部指标来自同日 `npm run verify` 真实输出。
+- 全部行数来自 2026-12-18 本机扫描输出；全部指标来自同日 `npm run verify` 真实输出。
 - `npm run verify` 退出码 0，无类型错误、无测试失败、预算门禁 PASS，未引入代码回归。
